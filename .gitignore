@@ -1,0 +1,16 @@
+# ---------------------------------------------------------------
+# DATENSCHUTZ: Niemals persönliche Versicherungsdokumente ins Repository!
+# PDFs werden ausschließlich auf dem iPhone hochgeladen und gelesen.
+# ---------------------------------------------------------------
+*.pdf
+*.PDF
+*.xlsx
+*.xls
+*.csv
+# Austauschdateien enthalten (verschlüsselte) Versicherungsdaten
+versicherungen-*.json
+
+node_modules/
+dist/
+.test.mjs
+.DS_Store

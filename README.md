@@ -1,0 +1,68 @@
+# Versicherungen (PWA)
+
+Web-App fürs iPhone, gebaut wie die Renten-App ([RetirementApp](https://github.com/markweiffenbach/RetirementApp)) und die
+Gesundheits-App ([Gesundheit](https://github.com/markweiffenbach/Gesundheit)): Versicherungsdokumente als PDF hochladen – die App
+erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert ist.
+
+| Reiter | Inhalt |
+| --- | --- |
+| **Übersicht** | Beiträge im Jahr/Monat, steuerlich absetzbarer Anteil, dringende Fristen (z. B. Sonderkündigung nach Beitragserhöhung), alle Verträge |
+| **Verträge** | je Vertrag: Bausteine, Leistungen auf einen Blick mit Ampel „versichert / teilweise / nicht versichert“, Höchstbeträge, Wartezeiten, Beispiele und Ausschlüsse, Beitrag und Beitragsverlauf, Fristen, „Im Streitfall – so gehen Sie vor“, Kontakte, Quellen |
+| **Versichert?** | Alltagssituationen durchsuchen („Vermieter“, „Kündigung“, „Scheidung“, „geblitzt“ …) mit klarer Antwort für den eigenen Tarif |
+| **Dokumente** | PDFs hinzufügen (mehrere auf einmal), erkannte Angaben, Original ansehen, erkannter Text; eingescannte Briefe per Live Text → „Text einfügen“ |
+| **Daten** | Austausch zwischen den iPhones per AirDrop, Datenschutz, hinterlegte Bedingungen, alles löschen |
+
+## So funktioniert es
+
+1. **Dokument lesen** (`src/core/pdftext.ts`, `src/core/parse.ts`): pdf.js (mitgeliefert) liest den Text des PDFs auf dem Gerät.
+   Daraus erkennt die App Versicherungsnummer, Rechnungsnummer, Produkt, Versicherer, Vertragsverwalter, Betreuer, Zeitraum,
+   Beitragspositionen (Netto/VSt/Brutto), Abbuchung, Beitragsanpassung in % und den beruflichen (steuerlich absetzbaren) Anteil.
+2. **Vertrag zuordnen** (`src/core/ingest.ts`): über die Versicherungsnummer. Neue Rechnungen aktualisieren den Vertrag; dieselbe
+   Rechnung zweimal hochgeladen ersetzt die alte.
+3. **Bedingungen** (`src/core/catalog/`): Für erkannte Produkte sind die Leistungen in Alltagssprache hinterlegt – zusammengefasst
+   aus den Bedingungen, die die Versicherer im Internet veröffentlichen. Die Quellen stehen in der App auf jeder Vertragsseite.
+   Für Produkte ohne hinterlegte Bedingungen zeigt die App, was in der Sparte üblich ist, und einen Link zur Suche nach den Bedingungen.
+4. **Fristen** (`src/core/deadlines.ts`): Abbuchung, Sonderkündigung nach Beitragserhöhung (1 Monat ab Zugang), letzter Tag der
+   ordentlichen Kündigung, Ende der Wartezeit.
+
+### Hinterlegte Bedingungen
+
+| Produkt | Quellen (abgerufen 12.12.2026) |
+| --- | --- |
+| **DOMCURA KomplettSchutz Rechtsschutz** (Concordia), Tarife Sorglos/SorglosPlus | [Leistungsübersicht KomplettSchutz RS](https://vertrieb.domcura.de/fileadmin/pdf/mlp/komplettschutz/dc_ks_lue_rs.pdf) (DC/RS-KS/LUE/2025/04/V01, Vertragsgrundlagen Stand 01.04.2025); [Vertragsgrundlagen Rechtsschutz mit ARB](https://www.domcura.de/fileadmin/content/downloads/rechtsschutz/vertragsgrundlagen_rs.pdf) (DC/RS/P14031/2023/10/V03) für die allgemeinen Regeln |
+
+Weitere Produkte kommen als neue Datei in `src/core/catalog/` dazu und werden in `src/core/catalog/index.ts` eingetragen.
+Die App lädt selbst nichts aus dem Internet – neue oder geänderte Bedingungen kommen mit einem Update der App.
+
+Die App ersetzt keine Rechts- oder Versicherungsberatung. Maßgeblich sind allein Versicherungsschein und Bedingungen.
+
+## Datenschutz – wie bei Renten- und Gesundheits-App
+
+> Dieses Repository enthält **keine** persönlichen Daten, nur Programmcode. Die Testdaten sind frei erfunden;
+> `.gitignore` blockiert PDF-, Excel- und Austauschdateien.
+
+* Kein Server, keine Cloud, kein Tracking; Content-Security-Policy `connect-src 'none'`. PDFs werden mit dem mitgelieferten
+  pdf.js in einem lokalen Web Worker gelesen.
+* Gespeichert in IndexedDB, verschlüsselt mit AES-256-GCM – die Original-PDFs je Dokument getrennt. Entsperrt mit **Face ID**
+  (Passkey/PRF) oder Passwort. Beim Verlassen sofort gesperrt, Sichtschutz im App-Umschalter.
+* **Austausch zwischen den beiden iPhones** ohne Server: *Daten → Austausch* erzeugt eine mit einem gemeinsamen Passwort
+  verschlüsselte Datei (AES-256-GCM, PBKDF2 mit 600.000 Runden) inklusive der Original-PDFs, die per **AirDrop** direkt ans andere
+  iPhone geht. Beim Empfangen werden beide Stände zusammengeführt (neuere Änderung gewinnt, Löschungen werden übertragen).
+
+## Einrichten
+
+In Safari `https://markweiffenbach.github.io/Versicherungen/` öffnen → Teilen → **Zum Home-Bildschirm** → App öffnen →
+*Mit Face ID schützen* → **PDF hinzufügen**. PDFs aus Mail-Anhängen vorher in „Dateien“ sichern.
+Auf dem zweiten iPhone stattdessen „Daten vom anderen iPhone übernehmen“ wählen.
+Die App muss nur beim ersten Öffnen online sein, danach läuft sie auch ohne Verbindung.
+
+## Entwicklung
+
+```bash
+npm ci
+npm test            # Rechenkern-Tests (nur erfundene Daten)
+npm run typecheck
+npm run build       # baut nach dist/
+```
+
+Bei jedem Push prüft und baut der Workflow `pages.yml` die App und veröffentlicht sie über GitHub Pages.

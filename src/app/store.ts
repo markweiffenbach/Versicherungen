@@ -1,0 +1,149 @@
+// Zentrale App-Daten: Verträge und Dokumente (entschlüsselt nur im Speicher, solange die App entsperrt ist).
+// Original-PDFs liegen getrennt, je Dokument verschlüsselt („file:<id>“), damit die Datenbank klein bleibt.
+import { b64, decryptExchange, encryptExchange, unb64 } from '../core/exchange';
+import { ingest, IngestResult } from '../core/ingest';
+import { mergeData, MergeStats } from '../core/merge';
+import { COLLECTIONS, Collection, Contract, InsDocument, InsuranceData, Rec, alive, emptyData, isInsuranceData } from '../core/model';
+import type { ParsedDocument } from '../core/parse';
+import { Vault } from './vault';
+
+type Listener = () => void;
+interface Prefs { exchangePassword?: string; lastExchange?: number }
+
+export class InsuranceStore {
+  readonly vault = new Vault();
+  data: InsuranceData | null = null;
+  prefs: Prefs = {};
+  private listeners = new Set<Listener>();
+  private saving: Promise<void> = Promise.resolve();
+
+  subscribe(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit() { for (const l of this.listeners) l(); }
+
+  async load() {
+    const d = await this.vault.getJSON<InsuranceData>('db');
+    this.data = d && isInsuranceData(d) ? d : emptyData();
+    this.prefs = (await this.vault.getJSON<Prefs>('prefs')) ?? {};
+    this.emit();
+  }
+
+  unload() { this.data = null; this.prefs = {}; }
+
+  private persist() {
+    const snapshot = this.data;
+    const prefs = this.prefs;
+    this.saving = this.saving.then(async () => {
+      if (!snapshot || !this.vault.isUnlocked) return;
+      await this.vault.putJSON('db', snapshot);
+      await this.vault.putJSON('prefs', prefs);
+    }).catch((e) => { console.error(e); alert('Speichern fehlgeschlagen: ' + (e instanceof Error ? e.message : e)); });
+    return this.saving;
+  }
+
+  get contracts(): Contract[] { return this.data ? alive(this.data.contracts) : []; }
+  get documents(): InsDocument[] { return this.data ? alive(this.data.documents) : []; }
+  contract(id: string | undefined) { return this.contracts.find((c) => c.id === id); }
+  document(id: string | undefined) { return this.documents.find((d) => d.id === id); }
+  docsOf(contractId: string) { return this.documents.filter((d) => d.contractId === contractId); }
+
+  async updateContract(id: string, patch: Partial<Contract>) {
+    if (!this.data) throw new Error('gesperrt');
+    const i = this.data.contracts.findIndex((c) => c.id === id);
+    if (i < 0) return;
+    this.data.contracts[i] = { ...this.data.contracts[i], ...patch, id, updatedAt: Date.now() };
+    await this.persist();
+    this.emit();
+  }
+
+  /** Übernimmt ein ausgewertetes Dokument (legt ggf. den Vertrag an) und speichert das Original verschlüsselt. */
+  async addDocument(parsed: ParsedDocument, text: string, file: { name?: string; pages?: number; bytes?: Uint8Array }): Promise<IngestResult> {
+    if (!this.data) throw new Error('gesperrt');
+    const r = ingest(this.data, parsed, text, { name: file.name, pages: file.pages, hasFile: !!file.bytes });
+    this.put('contracts', r.contract);
+    this.put('documents', r.document);
+    if (file.bytes) await this.vault.put('file:' + r.document.id, file.bytes);
+    await this.persist();
+    this.emit();
+    return r;
+  }
+
+  async updateDocument(id: string, patch: Partial<InsDocument>) {
+    const d = this.document(id);
+    if (!d) return;
+    this.put('documents', { ...d, ...patch, id, updatedAt: Date.now() });
+    await this.persist();
+    this.emit();
+  }
+
+  private put<T extends Rec>(c: Collection, rec: T) {
+    const list = this.data![c] as unknown as T[];
+    const i = list.findIndex((r) => r.id === rec.id);
+    if (i >= 0) list[i] = rec; else list.push(rec);
+  }
+
+  private markDeleted(c: Collection, id: string, now: number) {
+    const list = this.data![c] as Rec[];
+    const i = list.findIndex((r) => r.id === id);
+    // Nur ID und Löschvermerk behalten – die Inhalte werden entfernt
+    if (i >= 0) list[i] = { id, updatedAt: now, deleted: true, ...('contractId' in list[i] ? { contractId: (list[i] as InsDocument).contractId } : {}) } as Rec;
+  }
+
+  async removeDocument(id: string) {
+    if (!this.data) return;
+    this.markDeleted('documents', id, Date.now());
+    await this.vault.remove('file:' + id);
+    await this.persist();
+    this.emit();
+  }
+
+  async removeContract(id: string) {
+    if (!this.data) return;
+    const now = Date.now();
+    for (const d of this.docsOf(id)) { this.markDeleted('documents', d.id, now); await this.vault.remove('file:' + d.id); }
+    this.markDeleted('contracts', id, now);
+    await this.persist();
+    this.emit();
+  }
+
+  file(id: string): Promise<Uint8Array | null> { return this.vault.get('file:' + id); }
+
+  // ---------- Austausch ----------
+
+  async exportExchange(password: string): Promise<string> {
+    if (!this.data) throw new Error('gesperrt');
+    const files: Record<string, string> = {};
+    for (const d of this.documents) {
+      if (!d.hasFile) continue;
+      const f = await this.file(d.id);
+      if (f) files[d.id] = b64(f);
+    }
+    return encryptExchange({ data: this.data, files }, password);
+  }
+
+  async importExchange(text: string, password: string): Promise<MergeStats> {
+    if (!this.data) throw new Error('gesperrt');
+    const incoming = await decryptExchange(text, password);
+    const { data, stats } = mergeData(this.data, incoming.data);
+    for (const c of COLLECTIONS) for (const r of data[c] as Rec[]) if (r.deleted) await this.vault.remove('file:' + r.id);
+    for (const [id, content] of Object.entries(incoming.files)) {
+      const doc = alive(data.documents).find((d) => d.id === id);
+      if (doc && !(await this.file(id))) await this.vault.put('file:' + id, unb64(content));
+    }
+    this.data = data;
+    this.prefs.lastExchange = Date.now();
+    await this.persist();
+    this.emit();
+    return stats;
+  }
+
+  async rememberExchangePassword(pw: string | undefined) { this.prefs.exchangePassword = pw; await this.persist(); }
+
+  async wipe() {
+    this.unload();
+    await this.vault.wipe();
+    this.emit();
+  }
+}
+
+export const store = new InsuranceStore();
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
