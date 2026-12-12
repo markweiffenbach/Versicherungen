@@ -24,7 +24,7 @@ export function ingest(data: InsuranceData, p: ParsedDocument, text: string, fil
       id: uid(), updatedAt: now, number: p.number ?? 'ohne Nummer', line: product?.line ?? p.line,
       product: p.product, insurer: p.insurer, agency: p.agency, advisor: p.advisor, holder: p.holder,
       catalogId: product?.id, variant: p.variant ? variantId(product?.variants ?? [], p.variant) : undefined, deductible: p.deductible,
-      startDate: p.startDate, facts: p.facts?.length ? p.facts : undefined,
+      startDate: p.startDate, facts: p.facts?.length ? p.facts : undefined, factsFrom: p.facts?.length ? p.date : undefined,
     };
   } else {
     // Fehlende Angaben ergänzen, eigene Einstellungen (Tarif, Selbstbeteiligung, Name) bleiben
@@ -36,8 +36,7 @@ export function ingest(data: InsuranceData, p: ParsedDocument, text: string, fil
       variant: contract.variant ?? (p.variant ? variantId(product?.variants ?? [], p.variant) : undefined),
       deductible: contract.deductible ?? p.deductible,
       startDate: contract.startDate ?? p.startDate,
-      // Angaben aus einer neueren Übersicht ersetzen ältere
-      facts: p.facts?.length && !(alive(data.documents).some((d) => d.contractId === contract!.id && d.kind === 'uebersicht' && (d.date ?? '') > (p.date ?? ''))) ? p.facts : contract.facts,
+      ...mergeFacts(contract, p),
     };
   }
   const existing = alive(data.documents).find((d) => d.contractId === contract!.id
@@ -49,6 +48,15 @@ export function ingest(data: InsuranceData, p: ParsedDocument, text: string, fil
     workSharePct: p.workSharePct, workShareAmount: p.workShareAmount, fileName: file.name, pages: file.pages, hasFile: file.hasFile, text,
   };
   return { contract, document, newContract, replaces: existing?.id };
+}
+
+/** Vertragsangaben zusammenführen: je Angabe gilt das neuere Dokument. */
+function mergeFacts(c: Contract, p: ParsedDocument): Pick<Contract, 'facts' | 'factsFrom'> {
+  if (!p.facts?.length) return { facts: c.facts, factsFrom: c.factsFrom };
+  const newer = !c.factsFrom || (p.date ?? '') >= c.factsFrom;
+  const map = new Map<string, string>();
+  for (const f of newer ? [...(c.facts ?? []), ...p.facts] : [...p.facts, ...(c.facts ?? [])]) map.set(f.label, f.value);
+  return { facts: [...map].map(([label, value]) => ({ label, value })), factsFrom: newer ? p.date ?? c.factsFrom : c.factsFrom };
 }
 
 function variantId(variants: { id: string; name: string }[], found: string): string | undefined {

@@ -399,6 +399,64 @@ test('Vertragsübersicht aus Live Text (Spalten nacheinander)', () => {
   assert.deepEqual(activeModules(hr, [{ positions: p.positions } as never]).sort(), ['elementar', 'fahrrad', 'hr']);
 });
 
+// Erfundener Versicherungsschein im Aufbau von DOMCURA KomplettSchutz
+const POLICE = `KomplettSchutz
+Versicherungsschein   Hausratversicherung
+Versicherungsnummer   KS-03-2222222   Es betreut Sie:
+MLP Finanzberatung SE
+Versicherungsnehmer   Max Mustermann   GS Musterstadt
+Ausstellungsdatum   01.04.2026
+Ausstellungsgrund   Aktueller Vertragsstand
+Gültig ab   15.06.2026
+Versicherer   Muster Allgemeine Versicherungs-AG
+Versicherungsbeginn   15.06.2024, 0:00 Uhr
+Versicherungsablauf   15.06.2027, 0:00 Uhr
+Hauptfälligkeit   15.06.
+Zahlart / Zahlweise   Lastschrift, jährlich
+Wohnfläche   100 m²
+Versicherungssumme   65.000,00 €
+Prämienberechnung   VS Einschluss   Prämie
+Hausrat Optimal-Schutz   65.000,00 € 15.06.2024   50,00 €
+Unbenannte Gefahren   65.000,00 € 15.06.2024   0,00 €
+Weitere Elementargefahren   65.000,00 € 15.06.2024   10,00 €
+Fahrraddiebstahl   5.000,00 € 15.06.2024   60,00 €
+zzgl. Versicherungssteuer   19,38 €
+Steuersatz: 16,15 % (19 % auf 85 % der Nettoprämie)
+Bruttojahresprämie   139,38 €
+Bruttoprämie gemäß Zahlweise   139,38 €
+Seite 1 von 3
+Es besteht kein Versicherungsschutz für:
+-   Glasbruch
+Die im Versicherungsschein genannten Prämien basieren auf einem Tarif für die Zielgruppe
+„Öffentlicher Dienst“. Aufgrund der Kombination von Bausteinen wird Ihnen ein Bündelrabatt in Höhe von 10 % gewährt.
+Auf unser Recht, den Teil des Beitrags, der auf die Zeit vor dem Ende der Widerrufsfrist entfällt, … Nachtrag … DOMCURA AG`;
+
+test('Versicherungsschein lesen (Bausteine, Summen, Ablauf)', () => {
+  const p = parseDocument(POLICE, TODAY);
+  assert.equal(p.kind, 'police');
+  assert.equal(p.product, 'DOMCURA KomplettSchutz Hausrat');
+  assert.equal(p.gross, 139.38);
+  assert.equal(p.tax, 19.38);
+  assert.equal(p.paymentsPerYear, 1);
+  assert.equal(p.startDate, '2024-06-15');
+  assert.equal(p.periodTo, '2027-06-15');
+  assert.deepEqual(p.positions.map((x) => x.name), ['Hausrat Optimal-Schutz', 'Unbenannte Gefahren', 'Weitere Elementargefahren', 'Fahrraddiebstahl']);
+  assert.deepEqual(p.facts!.map((f) => `${f.label}: ${f.value}`), ['Versicherungssumme: 65.000 €', 'Wohnfläche: 100 m²', 'Fahrraddiebstahl: bis 5.000 € insgesamt', 'Tarifart: Öffentlicher Dienst', 'Bündelrabatt: 10 %']);
+  const data = emptyData();
+  const r = ingest(data, p, POLICE, { hasFile: false });
+  assert.equal(r.contract.catalogId, 'domcura-ks-hausrat');
+  assert.equal(r.contract.variant, 'optimal');
+  data.contracts.push(r.contract); data.documents.push(r.document);
+  // Eine spätere Vertragsübersicht nennt „Unbenannte Gefahren“ nicht – der Versicherungsschein gilt trotzdem
+  const [ueb] = parseContractOverview(UEBERSICHT_FOTO, TODAY);
+  const r2 = ingest(data, ueb.doc, ueb.text, { hasFile: false });
+  assert.equal(r2.newContract, false);
+  data.documents.push(r2.document);
+  assert.deepEqual(activeModules(hr, data.documents).sort(), ['elementar', 'fahrrad', 'hr', 'unbenannt']);
+  assert.equal(r2.contract.facts!.find((f) => f.label === 'Bündelrabatt')?.value, '10 %');
+  assert.equal(r2.contract.factsFrom, '2026-09-30');
+});
+
 test('Austausch verschlüsselt und zusammenführen', async () => {
   const a = emptyData();
   a.contracts.push({ id: 'c1', updatedAt: 1, number: '1', line: 'rechtsschutz' });

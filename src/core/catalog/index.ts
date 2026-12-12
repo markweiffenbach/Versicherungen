@@ -19,9 +19,18 @@ export function matchProduct(d: { product?: string; insurer?: string; agency?: s
   return PRODUCTS.find((p) => (!d.line || d.line === p.line || d.line === 'sonstige') && p.match(d));
 }
 
-/** Bausteine eines Vertrags aus den Beitragspositionen des neuesten Dokuments. Ohne Positionen: alle. */
+/**
+ * Bausteine eines Vertrags aus den Beitragspositionen. Maßgeblich sind der neueste Versicherungsschein bzw. Nachtrag und
+ * die neueste Rechnung (zusammen – eine Rechnung lässt Bausteine ohne Beitrag oft weg). Nur wenn es beides nicht gibt,
+ * zählt die neueste Vertragsübersicht. Ohne Positionen: alle Bausteine.
+ */
 export function activeModules(p: Product, docs: InsDocument[]): string[] {
-  const names = docs.flatMap((d) => d.positions.map((x) => x.name));
+  const latest = (list: InsDocument[]) => [...list].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
+  const withPos = docs.filter((d) => d.positions?.length);
+  const police = latest(withPos.filter((d) => d.kind === 'police' || d.kind === 'nachtrag'));
+  const invoice = latest(withPos.filter((d) => d.kind !== 'police' && d.kind !== 'nachtrag' && d.kind !== 'uebersicht'));
+  const sources = police || invoice ? [police, invoice].filter((d): d is InsDocument => !!d) : [latest(withPos)].filter((d): d is InsDocument => !!d);
+  const names = sources.flatMap((d) => d.positions.map((x) => x.name));
   if (!names.length) return p.modules.map((m) => m.id);
   const found = p.modules.filter((m) => names.some((n) => m.match.test(n))).map((m) => m.id);
   return found.length ? found : p.modules.map((m) => m.id);
@@ -93,7 +102,7 @@ export function coverageByTopic(contracts: Contract[], docsOf: (id: string) => I
     for (const c of contracts) {
       const p = contractProduct(c);
       if (!p) continue;
-      const docs = [...docsOf(c.id)].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 1);
+      const docs = docsOf(c.id);
       const modules = activeModules(p, docs);
       for (const b of p.benefits) {
         if (!b.topics?.includes(topic.id)) continue;

@@ -51,7 +51,7 @@ export function contractPage(id: string): Page {
       const p = contractProduct(c);
       const docs = sortDocs(store.docsOf(c.id));
       const latest = latestPremiumDoc(docs);
-      const modules = p ? activeModules(p, latest ? [latest] : []) : [];
+      const modules = p ? activeModules(p, store.docsOf(c.id)) : [];
       const deadlines = deadlinesOf(c);
       return h('div', { class: 'page stack' },
         headerCard(c, p, latest ? annualGross(latest) : undefined),
@@ -144,7 +144,7 @@ export function benefitPage(contractId: string, benefitId: string): Page {
       const p = c && contractProduct(c);
       const b = p?.benefits.find((x) => x.id === benefitId);
       if (!c || !p || !b) return h('div', { class: 'page' }, empty('Nicht gefunden.'));
-      const modules = activeModules(p, sortDocs(store.docsOf(c.id)).slice(0, 1));
+      const modules = activeModules(p, store.docsOf(c.id));
       const v = benefitCovered(p, b, c.variant, modules);
       const lim = limitFor(c, p, b);
       const wait = resolve(p, b.waiting, c.variant);

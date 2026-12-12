@@ -25,7 +25,7 @@ export function checkPage(onlyContractId?: string): Page {
         const all = contracts.map((c) => {
           const p = contractProduct(c)!;
           const ranked = rankSituations(p, lastQuery);
-          return { c, p, modules: activeModules(p, sortDocs(store.docsOf(c.id)).slice(0, 1)), ranked, hits: ranked.map((x) => x.s), best: ranked[0]?.score ?? 0 };
+          return { c, p, modules: activeModules(p, store.docsOf(c.id)), ranked, hits: ranked.map((x) => x.s), best: ranked[0]?.score ?? 0 };
         });
         // Schwache Treffer (nur ein Teil der Stichworte passt) ausblenden, wenn es deutlich bessere gibt
         const top = Math.max(0, ...all.map((x) => x.best));

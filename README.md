@@ -22,6 +22,8 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
    **Vertragsübersichten** mit mehreren Verträgen (`src/core/overview.ts`) werden auf die einzelnen Verträge aufgeteilt: Nummer, Beginn,
    Stufe, Bausteine, Tarifart, Versicherungs- bzw. Deckungssumme, Fahrrad-Höchstbetrag und Jahresbeitrag. Das klappt auch mit Text,
    der per Live Text aus einem Foto kopiert wurde (Bezeichnungen und Werte stehen dann nicht in derselben Zeile).
+   **Versicherungsscheine** liefern zusätzlich die Bausteine mit Beitrag („Prämienberechnung“), Ablauf und Hauptfälligkeit.
+   Für die Bausteine zählen Versicherungsschein und neueste Rechnung zusammen; eine Vertragsübersicht nur, wenn es beides nicht gibt.
 3. **Bedingungen** (`src/core/catalog/`): Für erkannte Produkte sind die Leistungen in Alltagssprache hinterlegt – zusammengefasst
    aus den Bedingungen, die die Versicherer im Internet veröffentlichen. Die Quellen stehen in der App auf jeder Vertragsseite.
    Für Produkte ohne hinterlegte Bedingungen zeigt die App, was in der Sparte üblich ist, und einen Link zur Suche nach den Bedingungen.

@@ -4,6 +4,7 @@
 // einem Foto kopiert wurde (dort stehen Bezeichnungen und Werte oft nicht in derselben Zeile).
 import { ISODate, parseDateDE } from './dates';
 import type { Fact, Position } from './model';
+import { extractFacts, sameLine } from './facts';
 import { ParsedDocument, detectLine, parseDocument, parseMoney } from './parse';
 
 const SECTION = /^[^A-Za-zÄÖÜäöü]*((?:Privat)?haftpflicht|Hausrat|Rechtsschutz|Wohngeb(?:ä|ae)ude|Unfall|Glas|(?:Tier|Hunde|Pferde)halter-?haftpflicht|Haus-? und Grundbesitzer-?haftpflicht|Gew(?:ä|ae)sserschaden-?haftpflicht)-?versicherung\s*[*★☆\s]*$/i;
@@ -31,21 +32,6 @@ function sections(lines: string[]): { name: string; lines: string[] }[] {
   }
   return out;
 }
-
-/** Wert hinter einer Bezeichnung in derselben Zeile (Text aus dem PDF) – sonst undefined. */
-function sameLine(lines: string[], label: RegExp): string | undefined {
-  for (const l of lines) {
-    const m = new RegExp('^' + label.source + '\\s*:?\\s*(.+)$', 'i').exec(l);
-    if (m && m[m.length - 1].trim()) return m[m.length - 1].trim();
-  }
-  return undefined;
-}
-
-const euro = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
-const big = (s: string) => {
-  const n = Number(s.replace(/\./g, ''));
-  return n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('de-DE')} Mio. €` : euro(n);
-};
 
 export function parseContractOverview(text: string, today?: ISODate): { doc: ParsedDocument; text: string }[] {
   const all = text.split(/\r?\n/);
@@ -83,26 +69,9 @@ export function parseContractOverview(text: string, today?: ISODate): { doc: Par
 
     const variant = /\b(Sorglos\s?Plus|Sorglos|Basis|Kompakt|Optimal|Komfort|Premium|Exklusiv)\b/i.exec(flat)?.[1];
 
-    // Deckungssumme (Haftpflicht): ganze Euro ohne Cent, z. B. „50.000.000 €“
-    const cover = (sameLine(L, /Deckungssummen?/) ?? flat).match(/(\d{1,3}(?:\.\d{3}){2,})\s*(?:€|EUR)/)?.[1];
-    if (cover) {
-      const perPerson = /maximal\s+(\d{1,3}(?:\.\d{3})+)\s*(?:€|EUR)\s*je\s+gesch(?:ä|ae)digte\s+Person/i.exec(flat.replace(/\n/g, ' '))?.[1];
-      facts.push({ label: 'Deckungssumme', value: big(cover) + (/pauschal/i.test(flat) ? ' pauschal' : '') + (perPerson ? `, höchstens ${big(perPerson)} je verletzter Person` : '') });
-    }
-    // Versicherungssumme (Hausrat): Bezeichnung in derselben Zeile, sonst größter Betrag über 5.000 € außer dem Fahrrad-Betrag
-    const bike = /Fahrrad\w*\s*(?:\([^)]*\))?\s*(?:bis|max(?:imal)?\.?)\s*(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)\s*(?:€|EUR)/i.exec(flat)?.[1];
-    const sumRaw = sameLine(L, /Versicherungssumme/)?.match(MONEY)?.[0]
-      ?? (/versicherungssumme/i.test(flat) ? amounts.filter((a) => a !== premiumRaw && a !== bike && (parseMoney(a) ?? 0) >= 5000).sort((a, b) => (parseMoney(b) ?? 0) - (parseMoney(a) ?? 0))[0] : undefined);
-    if (sumRaw) facts.push({ label: 'Versicherungssumme', value: euro(parseMoney(sumRaw)!) });
-    const area = /(\d{2,4}(?:,\d+)?)\s*(?:qm|m²|m2)\b/i.exec(flat)?.[1];
-    if (area) facts.push({ label: 'Wohnfläche', value: `${area} m²` });
-    if (bike) facts.push({ label: 'Fahrraddiebstahl', value: `bis ${euro(parseMoney(bike.includes(',') ? bike : bike + ',00')!)} insgesamt` });
-    const tarif = /(?<![\wäöü])(Partnertarif|Familientarif|Single-?tarif|Singletarif|(?:Ö|Oe)ffentlicher Dienst|Seniorentarif|Startertarif|Paartarif)\b/i.exec(flat)?.[1];
-    if (tarif) facts.push({ label: 'Tarifart', value: tarif + (/partner|paar/i.test(tarif) ? ' (Partner/in mitversichert)' : /familie/i.test(tarif) ? ' (Familie mitversichert)' : '') });
+    facts.push(...extractFacts(L, true, premiumRaw));
     const sbRaw = sameLine(L, /Selbstbeteiligung/);
     const deductible = sbRaw ? (/^ohne|^keine|^0\b/i.test(sbRaw) ? 0 : parseMoney(sbRaw.match(/\d[\d.]*(?:,\d{2})?/)?.[0] ?? '')) : undefined;
-    const bundle = sameLine(L, /B(?:ü|ue)ndelrabatt\s*\d?/)?.match(/\d{1,2}(?:,\d+)?\s*%/)?.[0];
-    if (bundle) facts.push({ label: 'Bündelrabatt', value: bundle.replace(/\s/g, ' ') });
 
     // Umfang als „Positionen“ – daraus liest die App die Bausteine (Elementar, Fahrrad …)
     const positions: Position[] = [{ name: `${sparte}versicherung` }, ...L.filter((l) => !LABEL.test(l) || l.replace(LABEL, '').trim()).map((l) => ({ name: l.replace(LABEL, '').trim() || l }))];

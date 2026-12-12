@@ -3,6 +3,7 @@
 // Arbeitet nur mit Mustern – ohne Server, ohne KI-Dienst. Was nicht sicher erkannt wird, bleibt leer und kann in der App
 // ergänzt werden.
 import { ISODate, daysBetween, parseDateDE } from './dates';
+import { extractFacts } from './facts';
 import type { DocKind, Fact, LineId, Position } from './model';
 
 export interface ParsedDocument {
@@ -115,7 +116,11 @@ function findInsurer(text: string): string | undefined {
   return full ? clean(full[1]) : undefined;
 }
 
-function detectKind(text: string): DocKind {
+function detectKind(text: string, lines: string[] = []): DocKind {
+  // Die Überschrift entscheidet („Versicherungsschein   Hausratversicherung“, „Nachtrag zum Versicherungsschein“)
+  const head = lines.slice(0, 12).join('\n');
+  if (/^\s*Nachtrag\b/im.test(head)) return 'nachtrag';
+  if (/^\s*(?:Versicherungsschein|Police)\b/im.test(head)) return 'police';
   if (/pr(?:ä|ae)mienrechnung|beitragsrechnung|beitragsabrechnung|rechnungsbetrag|zahlungsaufforderung/i.test(text)) return 'rechnung';
   if (/versicherungsschein|\bpolice\b/i.test(text)) return /nachtrag/i.test(text) ? 'nachtrag' : 'police';
   if (/nachtrag/i.test(text)) return 'nachtrag';
@@ -124,8 +129,35 @@ function detectKind(text: string): DocKind {
   return 'sonstiges';
 }
 
+/**
+ * Beitragstabelle im Versicherungsschein: „Prämienberechnung   VS   Einschluss   Prämie“, je Baustein eine Zeile mit
+ * Versicherungssumme, Datum und Nettoprämie, danach Versicherungssteuer und Bruttojahresprämie.
+ */
+function readPremiumTable(lines: string[]): { positions: Position[]; total?: Position } | undefined {
+  const head = lines.findIndex((l) => /^\s*(?:Pr(?:ä|ae)mien|Beitrags)berechnung\b/i.test(l));
+  if (head < 0) return undefined;
+  const positions: Position[] = [];
+  let tax: number | undefined, gross: number | undefined;
+  for (let i = head + 1; i < Math.min(lines.length, head + 25); i++) {
+    const l = lines[i];
+    const amounts = [...l.matchAll(MONEY)].map((m) => parseMoney(m[0])!);
+    if (/versicherungssteuer/i.test(l) && amounts.length) { tax = amounts[amounts.length - 1]; continue; }
+    if (/^\s*steuersatz/i.test(l)) continue;
+    if (/brutto(?:jahres)?pr(?:ä|ae)mie|jahresbeitrag|gesamtbeitrag/i.test(l) && amounts.length) { gross ??= amounts[amounts.length - 1]; continue; }
+    if (!amounts.length) { if (positions.length || gross !== undefined) break; continue; }
+    const name = clean(l.replace(MONEY, '').replace(/€|EUR\b/g, '').replace(DATE, ''));
+    if (!name || name.length > 80) break;
+    positions.push({ name, net: amounts[amounts.length - 1] });
+  }
+  if (!positions.length) return undefined;
+  const net = Math.round(positions.reduce((a, p) => a + (p.net ?? 0), 0) * 100) / 100;
+  return { positions, total: { name: 'Bruttojahresprämie', net, tax, gross } };
+}
+
 /** Tabelle mit Beitragspositionen: Zeilen mit Euro-Beträgen, ggf. mit Bezeichnung in der Zeile davor. */
 function readPositions(lines: string[]): { positions: Position[]; total?: Position } {
+  const table = readPremiumTable(lines);
+  if (table) return table;
   const head = lines.findIndex((l) => /\bnetto\b/i.test(l) && /\bbrutto\b/i.test(l));
   const start = head >= 0 ? head + 1 : lines.findIndex((l) => /beitrag|pr(?:ä|ae)mie/i.test(l) && (l.match(MONEY) ?? []).length > 0);
   if (start < 0) return { positions: [] };
@@ -169,7 +201,7 @@ export function parseDocument(rawText: string, today?: ISODate): ParsedDocument 
 
   const reference = valueAfter(lines, /Pr(?:ä|ae)mienrechnung\s*Nr|Rechnungs-?(?:nummer|nr)|Beitragsrechnung\s*Nr/)?.value.split(/\s/)[0];
 
-  const productCell = valueAfter(lines, /Versicherungsschutz|Produkt|Tarif(?:bezeichnung)?|Versicherungsart(?!\s+Netto)/);
+  const productCell = valueAfter(lines, /Versicherungsschutz|Produkt|Tarif(?:bezeichnung)?(?![a-zäöü])|Versicherungsart(?!\s+Netto)/);
   let product = productCell && !/^netto|^\d/i.test(productCell.value) ? clean(productCell.value) : undefined;
 
   const insurerCell = valueAfter(lines, /Versicherer|Risikotr(?:ä|ae)ger/);
@@ -191,6 +223,12 @@ export function parseDocument(rawText: string, today?: ISODate): ParsedDocument 
     if (c && /^[A-ZÄÖÜ][\wäöüß.\- ]+$/.test(c) && !/\d/.test(c)) holder = c;
   }
 
+  // Überschrift „Versicherungsschein   Hausratversicherung“ (DOMCURA KomplettSchutz u. a.)
+  {
+    const title = lines.slice(0, 12).map((l) => /^\s*(?:Versicherungsschein|Nachtrag)\s{2,}(.+?versicherung)\s*$/i.exec(l)?.[1]).find(Boolean);
+    if (title) product = (/KomplettSchutz/i.test(flat) && /domcura/i.test(flat) ? 'DOMCURA KomplettSchutz ' : '') + clean(title).replace(/versicherung$/i, '').replace(/^Privathaftpflicht$/i, 'Privathaftpflicht');
+  }
+
   const riskCell = valueAfter(lines, /Versichertes Risiko|Sparte|Versicherungszweig/);
   const risk = riskCell ? clean(riskCell.value) : undefined;
 
@@ -203,6 +241,11 @@ export function parseDocument(rawText: string, today?: ISODate): ParsedDocument 
     const ds = periodText.match(DATE) ?? [];
     periodFrom = ds[0] ? parseDateDE(ds[0], today) ?? undefined : undefined;
     periodTo = ds[1] ? parseDateDE(ds[1], today) ?? undefined : undefined;
+  } else {
+    // Versicherungsschein: „Gültig ab 24.05.2026“ und „Versicherungsablauf 24.05.2027“ (verlängert sich jährlich)
+    const until = firstDate(valueAfter(lines, /Versicherungsablauf|Vertragsablauf|Ablauf/)?.value, today);
+    const from = firstDate(valueAfter(lines, /G(?:ü|ue)ltig ab/)?.value, today);
+    if (until && from && from < until && daysBetween(from, until) <= 370) { periodFrom = from; periodTo = until; }
   }
 
   // Datum des Schreibens: „Kiel, 22.11.2026“ oder „Datum 22.11.2026“
@@ -223,7 +266,7 @@ export function parseDocument(rawText: string, today?: ISODate): ParsedDocument 
   const dueDate = due ? parseDateDE(due[1], today) ?? undefined : undefined;
 
   let paymentsPerYear: number | undefined;
-  const zw = /zahlungsweise\s*:?\s*(j(?:ä|ae)hrlich|halbj(?:ä|ae)hrlich|viertelj(?:ä|ae)hrlich|monatlich)/i.exec(flat)?.[1]
+  const zw = /zahl(?:ungs)?weise\s*:?\s*(?:(?:lastschrift|überweisung|ueberweisung|sepa)[,\s]*)?(j(?:ä|ae)hrlich|halbj(?:ä|ae)hrlich|viertelj(?:ä|ae)hrlich|monatlich)/i.exec(flat)?.[1]
     ?? /(halbj(?:ä|ae)hrlich|viertelj(?:ä|ae)hrlich|monatlich)e?\s+(?:zahlung|beitrag|abbuchung)/i.exec(flat)?.[1];
   if (zw) paymentsPerYear = /^halb/i.test(zw) ? 2 : /^viertel/i.test(zw) ? 4 : /^monat/i.test(zw) ? 12 : 1;
   else if (periodFrom && periodTo) {
@@ -244,6 +287,10 @@ export function parseDocument(rawText: string, today?: ISODate): ParsedDocument 
 
   const variant = /\b(SorglosPlus|Sorglos-Plus|Sorglos|(?:Basis|Kompakt|Optimal|Standard|Komfort|Top)[- ]?Schutz|Premium|Komfort|Basis|Exklusiv)\b/i.exec(flat)?.[1];
 
+  const beginCell = valueAfter(lines, /Versicherungsbeginn|Vertragsbeginn|Beginn der Versicherung/);
+  const startDate = firstDate(beginCell?.value, today);
+  const facts = kindIsContract(flat, lines) ? extractFacts(lines) : [];
+
   const line = detectLine(risk, product, positions.map((p) => p.name).join(' '), flat);
   if (!product && risk) product = risk;
   if (!insurer) missing.push('Versicherer');
@@ -252,12 +299,14 @@ export function parseDocument(rawText: string, today?: ISODate): ParsedDocument 
   if (!agency && /domcura/i.test(flat) && !/domcura/i.test(insurer ?? '')) agency = 'DOMCURA AG';
 
   return {
-    number, reference, kind: detectKind(flat), date, periodFrom, periodTo, reason, product, insurer, agency, advisor, holder,
+    number, reference, kind: detectKind(flat, lines), date, periodFrom, periodTo, reason, product, insurer, agency, advisor, holder,
     line, risk, positions,
     net: total?.net ?? sum(positions, 'net'), tax: total?.tax ?? sum(positions, 'tax'), gross: total?.gross ?? sum(positions, 'gross'),
-    paymentsPerYear, dueDate, increasePct, workSharePct, workShareAmount, deductible, variant, missing,
+    paymentsPerYear, dueDate, increasePct, workSharePct, workShareAmount, deductible, variant, startDate, facts: facts.length ? facts : undefined, missing,
   };
 }
+
+const kindIsContract = (flat: string, lines: string[]) => ['police', 'nachtrag'].includes(detectKind(flat, lines));
 
 function sum(ps: Position[], k: 'net' | 'tax' | 'gross'): number | undefined {
   const vals = ps.map((p) => p[k]).filter((v): v is number => typeof v === 'number');

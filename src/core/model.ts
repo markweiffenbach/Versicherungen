@@ -34,6 +34,8 @@ export interface Contract extends Rec {
   fee?: number;
   /** Vertragsangaben aus der neuesten Vertragsübersicht bzw. dem Versicherungsschein. */
   facts?: Fact[];
+  /** Datum des Dokuments, aus dem die neuesten Vertragsangaben stammen. */
+  factsFrom?: ISODate;
   /** Eigener Name, z. B. „Rechtsschutz Familie“. */
   label?: string;
   note?: string;
