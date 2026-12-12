@@ -36,7 +36,7 @@ export const domcuraKsHaftpflicht: Product = {
   ],
   benefits: [
     // ---------- Grundschutz ----------
-    { id: 'grund', group: 'Grundschutz im Alltag', title: 'Schäden, die Sie anderen zufügen',
+    { id: 'grund', topics: ['haftpflicht'], group: 'Grundschutz im Alltag', title: 'Schäden, die Sie anderen zufügen',
       plain: 'Sie haben aus Versehen jemanden verletzt oder etwas Fremdes beschädigt. Der Versicherer zahlt den Schaden – oder wehrt die Forderung ab, wenn sie unberechtigt oder zu hoch ist.',
       limit: { basis: 'bis 5 Mio. €', kompakt: 'bis 20 Mio. €', optimal: 'bis 50 Mio. €' },
       examples: ['Beim Besuch fällt Ihnen das Smartphone des Gastgebers herunter', 'Sie übersehen als Radfahrer einen Fußgänger', 'Ihr Kind (über 7 Jahre) wirft beim Spielen eine Scheibe ein', 'Sie vergessen, im Winter vor dem Haus zu streuen'],
@@ -137,7 +137,7 @@ export const domcuraKsHaftpflicht: Product = {
     { id: 'kfz-pflege', group: 'Auto und Fahrzeuge', title: 'Waschen und Pflegen eines fremden Autos',
       limit: { basis: 'bis 2.000 € (150 € SB)', kompakt: 'bis 5.000 € (150 € SB)', optimal: 'bis 10.000 € (150 € SB)' },
       plain: 'Sie beschädigen beim Waschen oder Pflegen von Hand das Auto eines anderen.', ref: LUE },
-    { id: 'mallorca', group: 'Auto und Fahrzeuge', title: 'Mietwagen im Ausland („Mallorca-Deckung“)', limit: { basis: 'nein', kompakt: 'ja', optimal: 'ja' },
+    { id: 'mallorca', topics: ['mietwagen-haftpflicht'], group: 'Auto und Fahrzeuge', title: 'Mietwagen im Ausland („Mallorca-Deckung“)', limit: { basis: 'nein', kompakt: 'ja', optimal: 'ja' },
       plain: 'Mit einem im Ausland gemieteten Auto verursachen Sie einen Unfall und die Kfz-Haftpflicht des Vermieters reicht nicht aus – die Lücke wird geschlossen.', ref: LUE },
     { id: 'boot', group: 'Auto und Fahrzeuge', title: 'Boote', limit: { basis: 'fremde Boote', kompakt: 'auch eigene kleine Boote', optimal: 'auch eigene kleine Boote' },
       plain: 'Fremde Motor- und Segelboote (z. B. gemietetes Tretboot oder Segelboot) sind versichert. Eigene Boote bis 15 m² Segelfläche oder 5 PS ab Kompakt-Schutz.', ref: LUE },

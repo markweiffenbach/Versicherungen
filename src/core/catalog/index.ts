@@ -1,12 +1,15 @@
 // Bedingungskatalog: ordnet Verträge einem hinterlegten Produkt zu und beantwortet „Bin ich versichert?“.
 import type { Contract, InsDocument } from '../model';
+import { amexPlatinum } from './amex-platinum';
 import { domcuraKsHaftpflicht } from './domcura-ks-haftpflicht';
 import { domcuraKsHausrat } from './domcura-ks-hausrat';
 import { domcuraKsRechtsschutz } from './domcura-ks-rechtsschutz';
+import { mlpPlatinum } from './mlp-platinum';
+import { TOPICS, Topic } from './topics';
 import type { Benefit, ByVariant, Product, Situation, Verdict } from './types';
 import { forVariant } from './types';
 
-export const PRODUCTS: Product[] = [domcuraKsRechtsschutz, domcuraKsHaftpflicht, domcuraKsHausrat];
+export const PRODUCTS: Product[] = [domcuraKsRechtsschutz, domcuraKsHaftpflicht, domcuraKsHausrat, amexPlatinum, mlpPlatinum];
 
 export function productById(id: string | undefined): Product | undefined {
   return PRODUCTS.find((p) => p.id === id);
@@ -71,5 +74,33 @@ export const searchSituations = (p: Product, query: string): Situation[] => rank
 
 export function contractProduct(c: Contract): Product | undefined { return productById(c.catalogId); }
 
+export interface CoverageEntry { contract: Contract; product: Product; benefit: Benefit; verdict: Verdict; limit?: string }
+export interface TopicCoverage { topic: Topic; entries: CoverageEntry[]; contracts: number }
+
+/**
+ * Welche Verträge decken welches Thema ab? Grundlage für „Doppelt abgesichert“.
+ * `docsOf` liefert die Dokumente eines Vertrags (für die Bausteine).
+ */
+export function coverageByTopic(contracts: Contract[], docsOf: (id: string) => InsDocument[]): TopicCoverage[] {
+  return TOPICS.map((topic) => {
+    const entries: CoverageEntry[] = [];
+    for (const c of contracts) {
+      const p = contractProduct(c);
+      if (!p) continue;
+      const docs = [...docsOf(c.id)].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 1);
+      const modules = activeModules(p, docs);
+      for (const b of p.benefits) {
+        if (!b.topics?.includes(topic.id)) continue;
+        const verdict = benefitCovered(p, b, c.variant, modules);
+        if (verdict === 'nein') continue;
+        entries.push({ contract: c, product: p, benefit: b, verdict, limit: resolve(p, b.limit, c.variant)?.text });
+      }
+    }
+    return { topic, entries, contracts: new Set(entries.map((e) => e.contract.id)).size };
+  });
+}
+
 export type { Benefit, Product, Situation, Verdict } from './types';
+export { TOPICS, topicById } from './topics';
+export type { Topic } from './topics';
 export { LINES } from './lines';

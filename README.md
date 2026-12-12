@@ -23,7 +23,12 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
    aus den Bedingungen, die die Versicherer im Internet veröffentlichen. Die Quellen stehen in der App auf jeder Vertragsseite.
    Für Produkte ohne hinterlegte Bedingungen zeigt die App, was in der Sparte üblich ist, und einen Link zur Suche nach den Bedingungen.
    Kommen mit einem Update Bedingungen für weitere Produkte hinzu, ordnet die App bereits gespeicherte Verträge beim nächsten Entsperren automatisch zu.
-4. **Fristen** (`src/core/deadlines.ts`): Abbuchung, Sonderkündigung nach Beitragserhöhung (1 Monat ab Zugang), letzter Tag der
+4. **Kreditkarten ohne Dokument** (`src/app/views/manual.ts`): Versicherungspakete von Kreditkarten haben keinen eigenen
+   Versicherungsschein. Sie werden unter „Kreditkarte ohne Dokument“ ausgewählt; die hinterlegten Bedingungen gelten dann wie bei einem Vertrag.
+5. **Doppelt abgesichert** (`src/core/catalog/topics.ts`, `coverageByTopic`): Leistungen sind Themen wie Reisegepäck, Auslandskranken
+   oder Mietwagen zugeordnet. Die App zeigt, welche Verträge dasselbe Risiko abdecken, mit Grenzen, Voraussetzungen (z. B. Zahlung mit
+   der Karte), Rangfolge (nachrangig) und dem Hinweis, wo man zuerst einreicht.
+6. **Fristen** (`src/core/deadlines.ts`): Abbuchung, Sonderkündigung nach Beitragserhöhung (1 Monat ab Zugang), letzter Tag der
    ordentlichen Kündigung, Ende der Wartezeit.
 
 ### Hinterlegte Bedingungen
@@ -33,6 +38,8 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
 | **DOMCURA KomplettSchutz Rechtsschutz** (Concordia), Tarife Sorglos/SorglosPlus | [Leistungsübersicht KomplettSchutz RS](https://vertrieb.domcura.de/fileadmin/pdf/mlp/komplettschutz/dc_ks_lue_rs.pdf) (DC/RS-KS/LUE/2025/04/V01, Vertragsgrundlagen Stand 01.04.2025); [Vertragsgrundlagen Rechtsschutz mit ARB](https://www.domcura.de/fileadmin/content/downloads/rechtsschutz/vertragsgrundlagen_rs.pdf) (DC/RS/P14031/2023/10/V03) für die allgemeinen Regeln |
 | **DOMCURA KomplettSchutz Privathaftpflicht** (Versicherer laut Schein), Basis-/Kompakt-/Optimal-Schutz | [Leistungsübersicht KomplettSchutz PHV](https://vertrieb.domcura.de/fileadmin/pdf/mlp/komplettschutz/dc_ks_lue_phv.pdf) (DC \| PHV-KS \| LUE \| 2023/07 \| V02, Vertragsgrundlagen Stand 01.07.2023); [Vertragsgrundlagen Privathaftpflicht mit AVB](https://www.domcura.de/fileadmin/content/downloads/privathaftpflicht/vertragsgrundlagen_phv.pdf) (DC/PHV/P02027/2024/11/V03) für die allgemeinen Regeln |
 | **DOMCURA KomplettSchutz Hausrat** (Versicherer laut Schein), Basis-/Kompakt-/Optimal-Schutz, Bausteine Elementar, Glas, Fahrrad, Unbenannte Gefahren | [Leistungsübersicht KomplettSchutz Hausrat](https://vertrieb.domcura.de/fileadmin/pdf/mlp/komplettschutz/dc_ks_lue_hr.pdf) (DC/HR-KS/LUE/2023/07/V01, Vertragsgrundlagen Stand 01.07.2023); [Vertragsgrundlagen Hausrat mit VHB 2019](https://www.domcura.de/fileadmin/content/downloads/hausrat/vertragsgrundlagen_hr.pdf) für die allgemeinen Regeln |
+| **American Express Platinum Card** (Chubb European Group SE / Europ Assistance) | [Platinum Card Informationen 2026](https://www.americanexpress.com/content/dam/amex/de/benefits/bedingungen/PlatinumCardInformationen_2026.pdf) (Versicherungsbedingungen Gruppenpolice IB2500424DECO8) |
+| **MLP Mastercard Platinum** (AWP P&C S.A. / Allianz Partners) | [Bedingungen zum Versicherungsschutz der MLP Mastercard Platinum](https://mlp.de/redaktion/downloads/agbs-und-bedingungen/bedingungen-zum-versicherungsschutz-der-mlp-mastercard-platinum.pdf) (Stand 01.07.2019, aktuell veröffentlichte Fassung); [Produktseite MLP Mastercard Platinum](https://mlp.de/finanzen-versicherungen/banking/konto-und-karte/mlp-mastercard-platinum/index.html) für Jahresgebühr |
 
 Weitere Produkte kommen als neue Datei in `src/core/catalog/` dazu und werden in `src/core/catalog/index.ts` eingetragen.
 Die App lädt selbst nichts aus dem Internet – neue oder geänderte Bedingungen kommen mit einem Update der App.

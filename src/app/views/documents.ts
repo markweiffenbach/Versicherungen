@@ -9,10 +9,12 @@ import { message, store } from '../store';
 import { Page, actionSheet, back, card, confirmDelete, empty, flash, navRow, navigate, section, toolButton, today, twoLine } from '../ui';
 import { contractTitle, pastePage, uploadDocuments } from './common';
 import { contractPage } from './contracts';
+import { manualPage } from './manual';
 
-const addMenu = () => actionSheet('Dokument hinzufügen', [
+const addMenu = () => actionSheet('Hinzufügen', [
   { label: 'PDF auswählen (Dateien, Mail-Anhang)', icon: 'upload', run: uploadDocuments },
   { label: 'Text einfügen (Foto/Papierbrief)', icon: 'text', run: () => navigate(pastePage()) },
+  { label: 'Kreditkarte ohne Dokument (z. B. Amex, MLP)', icon: 'bank', run: () => navigate(manualPage()) },
 ]);
 export { addMenu };
 
@@ -24,6 +26,7 @@ export const documentsPage = (): Page => ({
     return h('div', { class: 'page stack' },
       h('button', { class: 'primary', onclick: uploadDocuments }, icon('upload'), ' PDF hinzufügen'),
       h('button', { class: 'secondary', onclick: () => navigate(pastePage()) }, icon('text'), ' Text einfügen'),
+      h('button', { class: 'secondary', onclick: () => navigate(manualPage()) }, icon('bank'), ' Kreditkarte ohne Dokument'),
       docs.length ? section('Alle Dokumente', ...docs.map((d) => {
         const c = store.contract(d.contractId);
         return navRow([icon('doc', 'icon accent'), twoLine(`${KIND_LABEL[d.kind]}${d.date ? ' vom ' + formatDE(d.date) : ''}`, [c ? contractTitle(c) : '', d.gross !== undefined ? money(d.gross) : ''].filter(Boolean).join(' · '))],

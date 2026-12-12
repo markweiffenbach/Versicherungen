@@ -4,7 +4,7 @@ import { b64, decryptExchange, encryptExchange, unb64 } from '../core/exchange';
 import { todayISO } from '../core/dates';
 import { ingest, IngestResult, relinkCatalog } from '../core/ingest';
 import { mergeData, MergeStats } from '../core/merge';
-import { COLLECTIONS, Collection, Contract, InsDocument, InsuranceData, Rec, alive, emptyData, isInsuranceData } from '../core/model';
+import { COLLECTIONS, Collection, Contract, InsDocument, InsuranceData, Rec, alive, emptyData, isInsuranceData, uid } from '../core/model';
 import type { ParsedDocument } from '../core/parse';
 import { Vault } from './vault';
 
@@ -68,6 +68,16 @@ export class InsuranceStore {
     await this.persist();
     this.emit();
     return r;
+  }
+
+  /** Vertrag ohne Dokument anlegen, z. B. eine Kreditkarte mit Versicherungspaket. */
+  async addManualContract(productId: string, line: Contract['line'], fee?: number): Promise<Contract> {
+    if (!this.data) throw new Error('gesperrt');
+    const c: Contract = { id: uid(), updatedAt: Date.now(), number: 'ohne Nummer', line, catalogId: productId, fee };
+    this.put('contracts', c);
+    await this.persist();
+    this.emit();
+    return c;
   }
 
   async updateDocument(id: string, patch: Partial<InsDocument>) {

@@ -8,7 +8,7 @@ export interface Rec { id: string; updatedAt: number; deleted?: boolean }
 /** Sparten, nach denen die App Verträge ordnet und allgemein erklärt. */
 export type LineId =
   | 'rechtsschutz' | 'haftpflicht' | 'hausrat' | 'wohngebaeude' | 'kfz' | 'unfall' | 'bu' | 'leben'
-  | 'kranken' | 'pflege' | 'reise' | 'tier' | 'glas' | 'sonstige';
+  | 'kranken' | 'pflege' | 'reise' | 'tier' | 'glas' | 'karte' | 'sonstige';
 
 /** Ein Versicherungsvertrag – entsteht automatisch aus dem ersten Dokument mit seiner Versicherungsnummer. */
 export interface Contract extends Rec {
@@ -30,6 +30,8 @@ export interface Contract extends Rec {
   deductible?: number;
   /** Versicherungsbeginn – wichtig für Wartezeiten. */
   startDate?: ISODate;
+  /** Jahresgebühr bzw. -beitrag ohne Rechnung (z. B. Kreditkarte) – Rechnungen haben Vorrang. */
+  fee?: number;
   /** Eigener Name, z. B. „Rechtsschutz Familie“. */
   label?: string;
   note?: string;

@@ -1,0 +1,115 @@
+// MLP Mastercard Platinum – Versicherungspaket der Karte (Versicherer: AWP P&C S.A., Allianz Partners).
+//
+// Quellen (abgerufen am 12.12.2026, öffentlich bei MLP):
+//  - „Bedingungen zum Versicherungsschutz der MLP Mastercard Platinum“ (Stand der Bedingungen 01.07.2019),
+//    mit Vertragsdaten (Summen, Selbstbehalte) und den AWP-Bedingungen der einzelnen Sparten.
+//  - Produktseite MLP Mastercard Platinum (Jahrespreis, Überblick).
+// Wichtig: Der Schutz gilt unabhängig davon, ob die Reise mit der Karte bezahlt wurde, für Reisen bis 42 Tage.
+import type { Product } from './types';
+
+const SRC = 'Bedingungen MLP Mastercard Platinum (Stand 01.07.2019)';
+const TRIP = 'Reisen bis 42 Tage – auch ohne Bezahlung mit der Karte';
+
+export const mlpPlatinum: Product = {
+  id: 'mlp-platinum',
+  line: 'karte',
+  name: 'MLP Mastercard Platinum',
+  insurer: 'AWP P&C S.A. (Allianz Partners)',
+  agency: 'MLP Banking AG',
+  match: (d) => /\bMLP\b/.test([d.product, d.agency, d.text].join(' ')) && /platinum/i.test([d.product, d.text].join(' ')) && /mastercard|kreditkarte/i.test(d.text),
+  variants: [],
+  modules: [],
+  manual: { feeHint: '0 bis 190 € im Jahr – je nach Kartenumsatz des Vorjahres (ab 32.000 € Umsatz kostenlos)', numberLabel: 'Kartennummer (letzte 4 Ziffern, optional)' },
+  facts: [
+    { label: 'Voraussetzung', value: 'keine – gilt ohne Karteneinsatz', hint: 'Alle Leistungen gelten unabhängig davon, ob die Reise mit der Karte bezahlt wurde.' },
+    { label: 'Mitversichert', value: 'Partner/in, Kinder', hint: 'Partner/in im selben Haushalt, minderjährige Kinder, volljährige Kinder bis 25 in Schule oder Ausbildung – auch wenn sie ohne Karteninhaber reisen' },
+    { label: 'Reisedauer', value: 'bis 42 Tage ab Reisebeginn', hint: 'Gepäck, Rücktransport und Assistance erst ab 50 km vom Wohn- oder Arbeitsort; Storno und Abbruch ab 50 km oder mit Übernachtung' },
+    { label: 'Mietwagen', value: 'Selbstbeteiligung bis 3.000 €', hint: 'weltweit, bis 92 Tage je Miete, 150 € Selbstbehalt; nicht für Carsharing' },
+  ],
+  benefits: [
+    { id: 'kranken', group: 'Gesundheit auf Reisen', title: 'Reise-Krankenversicherung', limit: 'ohne Begrenzung, kein Selbstbehalt', condition: TRIP + ', nur im Ausland', topics: ['auslandskranken'],
+      plain: 'Arzt, Krankenhaus, Medikamente, Hilfsmittel und schmerzstillende Zahnbehandlung bei akuter Krankheit oder Unfall im Ausland. Rettungs- und Bergungskosten bis 5.000 €. Die Klinik bekommt auf Wunsch direkt eine Kostenübernahme.',
+      notCovered: ['Behandlungen, die schon vor der Reise feststanden', 'Reisen über 42 Tage', 'Das Land, in dem Sie wohnen'],
+      ref: SRC + ', Reise-Krankenversicherung' },
+    { id: 'ruecktransport', group: 'Gesundheit auf Reisen', title: 'Kranken-Rücktransport und Gesundheits-Assistance', limit: 'ohne Begrenzung', condition: 'ab 50 km vom Wohnort', topics: ['auslandskranken'],
+      plain: 'Medizinisch sinnvoller Rücktransport ins nächstgelegene Krankenhaus am Wohnort, im Todesfall die Überführung. Die Assistance organisiert alles rund um die Uhr.', ref: SRC + ', Kranken-Rücktransport' },
+    { id: 'storno', group: 'Reise absagen oder abbrechen', title: 'Reiserücktritt', limit: 'bis 5.000 € je Person, 10.000 € je Reise', condition: TRIP, topics: ['reiseruecktritt'],
+      plain: 'Stornokosten, wenn Sie oder ein naher Angehöriger („Risikoperson“) vor Reiseantritt schwer erkranken, verunglücken oder sterben – und weitere versicherte Gründe. Alternativ die Mehrkosten einer Umbuchung oder einer verspäteten Anreise.',
+      notCovered: ['Bekannte Erkrankungen, die zum Reiseantritt absehbar waren', 'Reisen, die vor Beginn der Kartenversicherung gebucht wurden'],
+      ref: SRC + ', Reiserücktritt (Selbstbehalt 10 %, mind. 100 €)' },
+    { id: 'abbruch', group: 'Reise absagen oder abbrechen', title: 'Reiseabbruch', limit: 'bis 5.000 € je Person, 10.000 € je Reise', condition: TRIP, topics: ['reiseabbruch'],
+      plain: 'Zusätzliche Rückreisekosten und anteilig nicht genutzte Reiseleistungen, wenn Sie die Reise aus versichertem Grund vorzeitig beenden müssen.', ref: SRC + ', Reiseabbruch (Selbstbehalt 10 %, mind. 100 €)' },
+    { id: 'gepaeck', group: 'Gepäck und Verspätung', title: 'Reisegepäck', limit: 'bis 3.000 € je Person, 6.000 € je Reise (100 € Selbstbehalt)', condition: TRIP + ', ab 50 km',
+      rank: 'Selbstbehalt entfällt, wenn sich vorher ein anderer Versicherer beteiligt hat oder das Gepäck bei der Airline aufgegeben war', topics: ['gepaeck'],
+      plain: 'Zeitwert bei Diebstahl, Raub, Beschädigung und Verlust – auch des aufgegebenen Gepäcks. Kein Abzug wegen Unterversicherung.',
+      notCovered: ['Elektronik insgesamt nur bis 500 €', 'Brillen und Kontaktlinsen nur bis 250 €', 'Sportgeräte nur bis 25 % der Summe'],
+      ref: SRC + ', Reisegepäck-Versicherung' },
+    { id: 'gepaeckverspaetung', group: 'Gepäck und Verspätung', title: 'Gepäckverspätung', limit: '150 € ab 4 Std., 310 € ab 6 Std., 520 € ab 48 Std.', condition: TRIP, topics: ['gepaeckverspaetung'],
+      plain: 'Ersatzkäufe, wenn das aufgegebene Gepäck verspätet ankommt.', ref: SRC + ', Reisegepäck-Versicherung' },
+    { id: 'flug', group: 'Gepäck und Verspätung', title: 'Flugverspätung (Travel Delay)', limit: 'bis 210 €', condition: TRIP, topics: ['flugverspaetung'],
+      plain: 'Verpflegung und Hotel bei nicht planmäßigem Ablauf des gebuchten Flugs. Bei Verspätung von Bus und Bahn zur Anreise außerdem bis 150 € (Reiserücktritt).', ref: SRC + ', Flugverspätungs-Versicherung' },
+    { id: 'cdw', group: 'Mietwagen', title: 'Mietwagen: Selbstbeteiligung (CDW)', limit: 'bis 3.000 € je Miete (150 € Selbstbehalt)', condition: 'weltweit, auch ohne Bezahlung mit der Karte', topics: ['mietwagen-kasko'],
+      plain: 'Ersetzt die Selbstbeteiligung der Vollkasko des Vermieters, wenn der Mietwagen beschädigt oder gestohlen wird. Gilt für Pkw, Motorräder, Roller, Wohnmobile und Kleintransporter bis 3,5 t, für den Karteninhaber und bis zu 5 eingetragene Fahrer.',
+      notCovered: ['Carsharing', 'Mieten über 92 Tage', 'Schäden, die die Vollkasko des Vermieters nicht abdeckt'],
+      ref: SRC + ', Selbstbehalts-Reduzierungs-Versicherung' },
+    { id: 'schutzbrief', group: 'Mit dem eigenen Auto', title: 'Autoschutzbrief', limit: 'Pannenhilfe unbegrenzt (selbst organisiert bis 150 €), Hotel 77 €/Nacht (max. 3), Mietwagen im Ausland bis 550 €', condition: 'Pannenhilfe überall; sonst Reisen in Europa ab 50 km', topics: ['pannenhilfe'],
+      plain: 'Pannen- und Unfallhilfe, Abschleppen, Ersatzteilversand, Übernachtung oder Mietwagen bei Ausfall des Autos, Rücktransport, Ersatzfahrer, Ersatzschlüssel. Gilt für Pkw und Wohnmobile.', ref: SRC + ', Autoschutzbrief-Versicherung' },
+    { id: 'assistance', group: 'Hilfe im Notfall', title: 'Reise-Assistance', limit: 'Hilfe rund um die Uhr', condition: TRIP,
+      plain: 'Hilfe bei Verlust von Karten und Papieren, Notfallbargeld, Anwalts- und Dolmetscherkosten bis 3.000 € und Strafkaution bis 13.000 € als Darlehen, Kinderbetreuung bis 48 Std., Tierunterbringung bis 300 €.', ref: SRC + ', Reise-Assistance' },
+    { id: 'zuhause', group: 'Hilfe im Notfall', title: 'Immobilien-Assistance (Notfall zu Hause)', limit: 'bis 300 € je Fall, 1.000 € im Jahr', condition: 'nur nach Anruf beim Notfalltelefon', topics: ['notfall-zuhause'],
+      plain: 'Schlüsseldienst, Rohrreinigung, Sanitär-, Heizungs- und Elektro-Notdienst, Schädlingsbekämpfung – organisiert und bezahlt bis zum Betrag.', ref: SRC + ', Immobilien-Assistance' },
+  ],
+  sections: [
+    { id: 'schaden', title: 'Im Schadenfall – so gehen Sie vor', icon: 'alert', items: [
+      { title: 'Notfall-Telefon (24 h)', text: '+49 6222 308 6787 – bei Krankenhaus, Rücktransport, Panne oder Notfall zu Hause immer zuerst anrufen.' },
+      { title: 'Schaden melden', text: 'Online unter allianz-reiseversicherung.de/schadenmeldung oder per Post an AWP P&C S.A., Schadenabteilung, Bahnhofstraße 16, 85609 Aschheim.' },
+      { title: 'Gepäck', text: 'Schäden sofort beim Beförderer (Airline) melden und bestätigen lassen; Diebstahl bei der Polizei anzeigen.' },
+      { title: 'Storno', text: 'Reise unverzüglich stornieren, sobald der Grund eintritt, und ein ärztliches Attest besorgen.' },
+    ] },
+    { id: 'nicht', title: 'Was grundsätzlich nicht versichert ist', icon: 'close', items: [
+      { text: 'Reisen über 42 Tage ab Reisebeginn' },
+      { text: 'Gebiete mit Reisewarnung des Auswärtigen Amts bei Einreise' },
+      { text: 'Pandemien, Streik, Krieg (außer in den ersten 14 Tagen)' },
+      { text: 'Vorsätzlich herbeigeführte Schäden, Expeditionen' },
+      { text: 'Mehrere MLP-Kreditkarten: Leistungen gibt es nur einmal' },
+    ] },
+    { id: 'kuendigung', title: 'Laufzeit und Kosten', icon: 'calendar', items: [
+      { title: 'Jahrespreis', text: 'Abhängig vom Kartenumsatz des Vorjahres: bis 7.999 € 190 €, ab 8.000 € 155 €, ab 14.000 € 120 €, ab 20.000 € 85 €, ab 26.000 € 50 €, ab 32.000 € kostenlos. Umsätze der Zusatzkarte zählen mit.' },
+      { title: 'Wie lange gilt der Schutz?', text: 'Vom Abschluss des Kartenvertrags bis zur Kündigung der Karte.' },
+    ] },
+  ],
+  situations: [
+    { id: 'm-krank', question: 'Ich bin im Ausland krank geworden', keywords: 'krank ausland arzt krankenhaus urlaub unfall rücktransport', verdict: 'ja', benefit: 'kranken',
+      answer: 'Ja, auch wenn die Reise nicht mit der Karte bezahlt wurde (bis 42 Tage): Behandlung ohne Begrenzung und ohne Selbstbehalt, Rücktransport unbegrenzt. Notfall-Telefon +49 6222 308 6787.' },
+    { id: 'm-storno', question: 'Ich muss eine Reise absagen', keywords: 'reise absagen stornieren storno krank rücktritt urlaub', verdict: 'ja', benefit: 'storno',
+      answer: 'Ja, bei versichertem Grund (z. B. schwere Erkrankung, Unfall, Tod in der Familie): bis 5.000 € je Person, 10.000 € je Reise, 10 % Selbstbehalt (mind. 100 €). Sofort stornieren.' },
+    { id: 'm-abbruch', question: 'Ich muss die Reise abbrechen', keywords: 'abbruch abbrechen vorzeitig heimreise rückreise', verdict: 'ja', benefit: 'abbruch',
+      answer: 'Ja, Rückreise und nicht genutzte Leistungen bis 5.000 € je Person, 10 % Selbstbehalt (mind. 100 €).' },
+    { id: 'm-koffer', question: 'Mein Koffer ist verloren gegangen oder beschädigt', keywords: 'koffer gepäck verloren beschädigt airline flughafen reisegepäck gestohlen', verdict: 'ja', benefit: 'gepaeck',
+      answer: 'Ja, bis 3.000 € je Person (Zeitwert). Kein Selbstbehalt, wenn der Koffer bei der Airline aufgegeben war. Elektronik nur bis 500 €.' },
+    { id: 'm-koffer-spaet', question: 'Mein Koffer kommt verspätet an', keywords: 'koffer gepäck verspätet verspätung ersatzkäufe kleidung', verdict: 'ja', benefit: 'gepaeckverspaetung',
+      answer: 'Ja: Ersatzkäufe bis 150 € ab 4 Stunden, 310 € ab 6 Stunden, 520 € ab 48 Stunden.' },
+    { id: 'm-mietwagen', question: 'Schaden am Mietwagen', keywords: 'mietwagen leihwagen unfall kratzer selbstbeteiligung diebstahl kasko wohnmobil', verdict: 'teilweise', benefit: 'cdw',
+      answer: 'Teilweise: Ersetzt wird die Selbstbeteiligung der Vollkasko des Vermieters bis 3.000 € (150 € Selbstbehalt) – auch bei Wohnmobilen, nicht bei Carsharing.' },
+    { id: 'm-flug', question: 'Mein Flug ist verspätet oder fällt aus', keywords: 'flug verspätung ausfall annulliert überbucht anschluss verpasst', verdict: 'ja', benefit: 'flug',
+      answer: 'Ja, Verpflegung und Hotel bis 210 €. Zuerst die EU-Fluggastrechte bei der Airline nutzen.' },
+    { id: 'm-panne', question: 'Panne mit dem eigenen Auto', keywords: 'panne auto abschleppen werkstatt unfall schutzbrief', verdict: 'ja', benefit: 'schutzbrief',
+      answer: 'Ja. Pannenhilfe über das Notfall-Telefon unbegrenzt, selbst organisiert bis 150 €. Weitere Leistungen auf Reisen in Europa ab 50 km.' },
+    { id: 'm-zuhause', question: 'Ausgesperrt oder Rohr verstopft zu Hause', keywords: 'ausgesperrt schlüsseldienst rohr verstopft notdienst heizung strom zuhause', verdict: 'ja', benefit: 'zuhause',
+      answer: 'Ja, bis 300 € je Fall (1.000 € im Jahr) – aber nur, wenn Sie vorher das Notfall-Telefon anrufen.' },
+  ],
+  noticeMonths: 0,
+  contacts: [
+    { label: 'Notfall- und Service-Telefon (24 h)', value: '+49 6222 308 6787', href: 'tel:+4962223086787' },
+    { label: 'E-Mail Service', value: 'service-reise@allianz.com', href: 'mailto:service-reise@allianz.com' },
+    { label: 'Schaden online melden', value: 'allianz-reiseversicherung.de/schadenmeldung', href: 'https://www.allianz-reiseversicherung.de/schadenmeldung' },
+  ],
+  sources: [
+    { title: 'Bedingungen zum Versicherungsschutz der MLP Mastercard Platinum', stand: '01.07.2019',
+      url: 'https://mlp.de/redaktion/downloads/agbs-und-bedingungen/bedingungen-zum-versicherungsschutz-der-mlp-mastercard-platinum.pdf',
+      note: 'Aktuell auf mlp.de veröffentlichte Fassung.' },
+    { title: 'MLP Mastercard Platinum – Produktseite (Jahrespreis, Überblick)', stand: '12/2026',
+      url: 'https://mlp.de/finanzen-versicherungen/banking/konto-und-karte/mlp-mastercard-platinum/index.html' },
+  ],
+  disclaimer: 'Vereinfachte Zusammenfassung der öffentlich abrufbaren Bedingungen von MLP. Maßgeblich sind allein die vollständigen Versicherungsbedingungen der Karte. Im Zweifel vorher beim Versicherer nachfragen.',
+};

@@ -13,11 +13,12 @@ import {
 } from '../ui';
 import { annualOf, contractSub, contractTitle, deadlineRow, deadlinesOf, lineIcon, premiumText, uploadDocuments } from './common';
 import { checkPage } from './check';
-import { documentPage } from './documents';
+import { addMenu, documentPage } from './documents';
+import { overlaps, overlapsPage } from './overlaps';
 
 export const contractsPage = (): Page => ({
   id: 'contracts', title: 'Verträge', large: true,
-  toolbar: () => [toolButton('plus', 'Dokument hinzufügen', uploadDocuments)],
+  toolbar: () => [toolButton('plus', 'Hinzufügen', addMenu)],
   render() {
     const list = store.contracts;
     if (!list.length) return h('div', { class: 'page' }, empty('Noch keine Verträge. Laden Sie eine Beitragsrechnung oder einen Versicherungsschein als PDF hoch – der Vertrag wird daraus automatisch angelegt.',
@@ -28,7 +29,9 @@ export const contractsPage = (): Page => ({
       const k = LINES[c.line].name;
       byLine.set(k, [...(byLine.get(k) ?? []), c]);
     }
+    const dbl = overlaps().filter((t) => t.contracts >= 2).length;
     return h('div', { class: 'page stack' },
+      dbl ? h('button', { class: 'secondary', onclick: () => navigate(overlapsPage()) }, icon('list'), ` Doppelt abgesichert: ${dbl} Bereiche`) : null,
       ...[...byLine.entries()].sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([name, cs]) => section(name, ...cs.map(contractRow))),
       total ? h('p', { class: 'caption pad' }, `Zusammen ${money(total)} im Jahr (Brutto, laut letzter Rechnung je Vertrag).`) : null);
   },
@@ -74,8 +77,8 @@ function headerCard(c: Contract, p: Product | undefined, annual: number | undefi
     h('div', { class: 'contract-head' }, lineIcon(c),
       h('div', { class: 'grow' }, h('div', { class: 'headline' }, contractTitle(c)), h('div', { class: 'caption' }, LINES[c.line].name + (c.insurer ? ` · ${c.insurer}` : p ? ` · ${p.insurer}` : '')))),
     h('div', { class: 'kv-grid' },
-      kv('Versicherungsnummer', c.number),
-      annual !== undefined ? kv('Jahresbeitrag', money(annual)) : null,
+      c.number !== 'ohne Nummer' ? kv(p?.manual ? 'Karte' : 'Versicherungsnummer', c.number) : null,
+      annual !== undefined ? kv('Jahresbeitrag', money(annual)) : c.fee !== undefined ? kv(p?.manual ? 'Jahresgebühr' : 'Jahresbeitrag', money(c.fee)) : null,
       c.holder ? kv('Versicherungsnehmer', c.holder) : null,
       c.agency ? kv('Verwaltet von', c.agency) : null,
       c.advisor ? kv('Betreut von', c.advisor) : null,
@@ -114,7 +117,7 @@ function benefitsSections(c: Contract, p: Product, modules: string[]): HTMLEleme
       h('div', { class: 'caption' }, m.summary));
   });
   return h('div', { class: 'stack' },
-    section('Ihre Bausteine', ...moduleList),
+    moduleList.length ? section('Ihre Bausteine', ...moduleList) : null,
     ...[...groups.entries()].map(([g, list]) => {
       const visible = list.filter((b) => hasModules(b.modules, modules) || benefitCovered(p, b, c.variant, modules) !== 'nein');
       const hidden = list.filter((b) => !visible.includes(b));
@@ -128,7 +131,7 @@ function benefitRow(c: Contract, p: Product, b: Benefit, modules: string[]): HTM
   const v = benefitCovered(p, b, c.variant, modules);
   const lim = resolve(p, b.limit, c.variant);
   const limText = lim && !['ja', 'nein'].includes(lim.text) ? lim.text : '';
-  return navRow([h('div', { class: 'grow' }, h('div', { class: 'row-title' }, b.title), h('div', { class: 'caption clamp' }, limText || b.plain)), verdictBadge(v, v === 'teilweise' && lim?.differs ? 'je nach Tarif' : undefined)],
+  return navRow([h('div', { class: 'grow' }, h('div', { class: 'row-title' }, b.title), h('div', { class: 'caption clamp' }, limText || b.plain), b.condition ? h('div', { class: 'caption warn-text' }, b.condition) : null), verdictBadge(v, v === 'teilweise' && lim?.differs ? 'je nach Tarif' : undefined)],
     () => navigate(benefitPage(c.id, b.id)));
 }
 
@@ -153,6 +156,8 @@ export function benefitPage(contractId: string, benefitId: string): Page {
           lim ? h('div', { class: 'row column' }, h('span', { class: 'caption' }, 'Höchstbetrag / Umfang'), ...(lim.perVariant ? lim.perVariant.map((x) => h('div', { class: 'kv-line' }, h('span', null, x.name), h('strong', null, x.text))) : [h('strong', null, lim.text)])) : null,
           wait ? h('div', { class: 'row column' }, h('span', { class: 'caption' }, 'Wartezeit ab Vertragsbeginn'), ...(wait.perVariant ? wait.perVariant.map((x) => h('div', { class: 'kv-line' }, h('span', null, x.name), h('strong', null, x.text))) : [h('strong', null, wait.text)])) : null,
           moduleNames.length ? h('div', { class: 'row column' }, h('span', { class: 'caption' }, 'Baustein'), h('span', null, moduleNames.join(', '))) : null,
+          b.condition ? h('div', { class: 'row column' }, h('span', { class: 'caption' }, 'Voraussetzung'), h('strong', { class: 'warn-text' }, b.condition)) : null,
+          b.rank ? h('div', { class: 'row column' }, h('span', { class: 'caption' }, 'Bei mehreren Versicherungen'), h('span', null, b.rank)) : null,
           b.ref ? h('div', { class: 'row column' }, h('span', { class: 'caption' }, 'Fundstelle'), h('span', null, b.ref)) : null),
         b.examples?.length ? section('Beispiele', ...b.examples.map((e) => h('div', { class: 'row plain-row' }, icon('check', 'icon green'), h('span', null, e)))) : null,
         b.notCovered?.length ? section('Nicht versichert', ...b.notCovered.map((e) => h('div', { class: 'row plain-row' }, icon('close', 'icon red'), h('span', null, e)))) : null,
@@ -183,7 +188,7 @@ function premiumSection(c: Contract): HTMLElement | null {
     h('div', { class: 'row strong' }, h('span', { class: 'row-label' }, latest.periodFrom ? `Gesamt ab ${formatDE(latest.periodFrom)}` : 'Gesamt'), h('span', { class: 'row-value strong-value' }, money(latest.gross))),
     latest.tax !== undefined ? h('div', { class: 'row small' }, h('span', { class: 'row-label' }, 'davon Versicherungsteuer'), h('span', { class: 'row-value' }, money(latest.tax))) : null,
     inc?.increasePct ? h('div', { class: 'row column' }, h('div', { class: 'kv-line' }, h('span', null, 'Beitragsanpassung'), h('strong', { class: 'warn-text' }, '+' + fmtPct(inc.increasePct))),
-      latest.gross ? h('div', { class: 'caption' }, `Vorher etwa ${money(latest.gross / (1 + inc.increasePct / 100))} im Jahr – Mehrkosten rund ${money(latest.gross - latest.gross / (1 + inc.increasePct / 100))}. Begründet mit gestiegenen Anwalts- und Gerichtskosten; zulässig nach § 10 ARB.`) : null) : null,
+      latest.gross ? h('div', { class: 'caption' }, `Vorher etwa ${money(latest.gross / (1 + inc.increasePct / 100))} im Jahr – Mehrkosten rund ${money(latest.gross - latest.gross / (1 + inc.increasePct / 100))}. ${c.line === 'rechtsschutz' ? 'Begründet mit gestiegenen Anwalts- und Gerichtskosten; zulässig nach § 10 ARB.' : 'Begründung steht im Schreiben des Versicherers.'}`) : null) : null,
     history.length > 1 ? h('div', { class: 'row column' }, h('span', { class: 'caption' }, 'Verlauf'), ...history.map((d, i) => {
       const prev = history[i - 1];
       const ch = prev?.gross ? ((d.gross! - prev.gross) / prev.gross) * 100 : undefined;
@@ -231,10 +236,14 @@ export function contractForm(id: string): Page {
           p?.variants.length ? field(p.variantLabel ?? 'Tarif', selectInput([{ value: '', label: 'unbekannt' }, ...p.variants.map((v) => ({ value: v.id, label: v.name }))], d.variant ?? '', (v) => { d.variant = v || undefined; }), 'Steht im Versicherungsschein.') : null,
           p?.deductibles ? field('Selbstbeteiligung', selectInput([{ value: '', label: 'unbekannt' }, ...p.deductibles.map((x) => ({ value: String(x.value), label: x.label }))], d.deductible !== undefined ? String(d.deductible) : '', (v) => { d.deductible = v === '' ? undefined : Number(v); }), 'Steht im Versicherungsschein.') : null,
           field('Versichert seit (optional)', dateInput(d.startDate, (v) => { d.startDate = v; }), 'Für Wartezeiten und Schadenfreiheit.'),
-          field('Versicherungsnummer', textInput(d.number, (v) => { d.number = v.trim(); })),
+          field(p?.manual?.numberLabel ?? 'Versicherungsnummer', textInput(d.number === 'ohne Nummer' ? '' : d.number, (v) => { d.number = v.trim() || 'ohne Nummer'; })),
+          !store.docsOf(c.id).some((x) => x.gross !== undefined) ? field(p?.manual ? 'Jahresgebühr in €' : 'Jahresbeitrag in € (ohne Rechnung)', textInput(d.fee !== undefined ? String(d.fee).replace('.', ',') : '', (v) => {
+            const n = Number(v.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, ''));
+            d.fee = v.trim() === '' || Number.isNaN(n) ? undefined : n;
+          }, { placeholder: p?.manual?.fee ? String(p.manual.fee) : 'z. B. 190' }), p?.manual?.feeHint) : null,
           field('Notiz', textInput(d.note, (v) => { d.note = v.trim() || undefined; }, { placeholder: 'z. B. Schadenfall 2025, Kündigung geplant' })))),
         h('button', { class: 'primary', onclick: async () => {
-          await store.updateContract(id, { label: d.label, line: d.line, variant: d.variant, deductible: d.deductible, startDate: d.startDate, number: d.number || c.number, note: d.note });
+          await store.updateContract(id, { label: d.label, line: d.line, variant: d.variant, deductible: d.deductible, startDate: d.startDate, number: d.number || c.number, note: d.note, fee: d.fee });
           flash('Gespeichert');
           back();
         } }, 'Speichern'),

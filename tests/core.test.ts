@@ -1,6 +1,8 @@
 // Tests des Rechenkerns – ausschließlich mit erfundenen Daten (Max Mustermann, ausgedachte Nummern).
 import assert from 'node:assert/strict';
-import { activeModules, benefitCovered, matchProduct, resolve, searchSituations, situationVerdict } from '../src/core/catalog';
+import { PRODUCTS, TOPICS, activeModules, benefitCovered, coverageByTopic, matchProduct, resolve, searchSituations, situationVerdict } from '../src/core/catalog';
+import { amexPlatinum as amex } from '../src/core/catalog/amex-platinum';
+import { mlpPlatinum as mlp } from '../src/core/catalog/mlp-platinum';
 import { domcuraKsHaftpflicht as phv } from '../src/core/catalog/domcura-ks-haftpflicht';
 import { domcuraKsHausrat as hr } from '../src/core/catalog/domcura-ks-hausrat';
 import { domcuraKsRechtsschutz as ks } from '../src/core/catalog/domcura-ks-rechtsschutz';
@@ -220,6 +222,32 @@ test('Vorhandene Verträge nach einem Update zuordnen', () => {
   assert.equal(data.contracts[0].catalogId, 'domcura-ks-haftpflicht');
   assert.equal(data.contracts[0].variant, 'optimal');
   assert.equal(relinkCatalog(data, TODAY), 0);
+});
+
+test('Kreditkarten und „Doppelt abgesichert“', () => {
+  // Karten werden ohne Dokument angelegt und nie per Text erkannt
+  assert.equal(matchProduct({ ...parseDocument(PHV_RECHNUNG, TODAY), text: PHV_RECHNUNG })?.id, 'domcura-ks-haftpflicht');
+  for (const p of [amex, mlp]) {
+    assert.equal(p.line, 'karte');
+    assert.ok(p.manual);
+    for (const s of p.situations) if (s.benefit) assert.ok(p.benefits.some((b) => b.id === s.benefit), `${p.id}: ${s.id}`);
+    assert.equal(new Set(p.benefits.map((b) => b.id)).size, p.benefits.length);
+  }
+  const topicIds = new Set(TOPICS.map((t) => t.id));
+  for (const p of PRODUCTS) for (const b of p.benefits) for (const t of b.topics ?? []) assert.ok(topicIds.has(t), `${p.id}/${b.id}: Thema ${t}`);
+  const data = emptyData();
+  const h = parseDocument(HR_RECHNUNG, TODAY);
+  const r = ingest(data, h, HR_RECHNUNG, { hasFile: false });
+  data.contracts.push(r.contract, { id: 'a', updatedAt: 1, number: 'ohne Nummer', line: 'karte', catalogId: amex.id, fee: 720 },
+    { id: 'm', updatedAt: 1, number: 'ohne Nummer', line: 'karte', catalogId: mlp.id });
+  data.documents.push(r.document);
+  const cov = coverageByTopic(data.contracts, (id) => data.documents.filter((d) => d.contractId === id));
+  const gepaeck = cov.find((t) => t.topic.id === 'gepaeck')!;
+  assert.equal(gepaeck.contracts, 3);
+  assert.equal(cov.find((t) => t.topic.id === 'auslandskranken')!.contracts, 2);
+  assert.equal(cov.find((t) => t.topic.id === 'mietwagen-kasko')!.contracts, 2);
+  assert.ok(searchSituations(amex, 'Koffer').length > 0);
+  assert.ok(searchSituations(mlp, 'Koffer verspätet').length > 0);
 });
 
 test('Austausch verschlüsselt und zusammenführen', async () => {

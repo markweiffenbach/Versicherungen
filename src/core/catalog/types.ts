@@ -22,6 +22,12 @@ export interface Benefit {
   modules?: string[];
   notCovered?: string[];
   ref?: string;
+  /** Voraussetzung, die man leicht übersieht, z. B. „nur wenn mit der Karte bezahlt“. */
+  condition?: string;
+  /** Themen für den Vergleich „Doppelt abgesichert“ (siehe topics.ts). */
+  topics?: string[];
+  /** Rangfolge bei mehreren Versicherungen, z. B. „zahlt nur nachrangig“. */
+  rank?: string;
 }
 
 export type Verdict = 'ja' | 'teilweise' | 'nein';
@@ -63,6 +69,8 @@ export interface Product {
   increaseNoticeMonths?: number;
   contacts: Contact[];
   sources: Source[];
+  /** Ohne Dokument anlegbar (z. B. Kreditkarte) – mit üblicher Jahresgebühr. */
+  manual?: { fee?: number; feeHint?: string; numberLabel?: string };
   disclaimer: string;
 }
 

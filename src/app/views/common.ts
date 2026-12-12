@@ -14,7 +14,7 @@ export function contractTitle(c: Contract): string {
   return c.label || contractProduct(c)?.name || c.product || LINES[c.line].name;
 }
 export function contractSub(c: Contract): string {
-  return [c.insurer?.replace(/Versicherungs-Gesellschaft/, 'Vers.'), c.number !== 'ohne Nummer' ? `Nr. ${c.number}` : ''].filter(Boolean).join(' · ');
+  return [c.insurer?.replace(/Versicherungs-Gesellschaft/, 'Vers.'), c.number !== 'ohne Nummer' ? `Nr. ${c.number}` : ''].filter(Boolean).join(' · ') || (contractProduct(c)?.manual ? 'ohne Versicherungsschein' : '');
 }
 export const lineIcon = (c: Contract) => icon(LINES[c.line].icon, 'icon line-icon');
 
@@ -23,7 +23,7 @@ export function deadlinesOf(c: Contract): Deadline[] {
   return contractDeadlines(c, store.docsOf(c.id), today(), { noticeMonths: p?.noticeMonths ?? LINES[c.line].noticeMonths, increaseNoticeMonths: p?.increaseNoticeMonths ?? 1 });
 }
 
-export function annualOf(c: Contract): number | undefined { return currentAnnualPremium(store.docsOf(c.id)); }
+export function annualOf(c: Contract): number | undefined { return currentAnnualPremium(store.docsOf(c.id)) ?? c.fee; }
 
 const DL_ICON: Record<Deadline['kind'], string> = { zahlung: 'euro', sonderkuendigung: 'alert', kuendigung: 'calendar', wartezeit: 'clock' };
 export function deadlineRow(d: Deadline, c?: Contract, onclick?: () => void): HTMLElement {

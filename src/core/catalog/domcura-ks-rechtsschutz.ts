@@ -58,7 +58,7 @@ export const domcuraKsRechtsschutz: Product = {
       plain: 'Statt vor Gericht zu gehen, können Sie den Streit mit einem neutralen Vermittler (Mediator) lösen. Der Versicherer schlägt einen vor und zahlt Ihren Anteil – ohne Selbstbeteiligung.',
       ref: '§ 5a ARB' },
     // ---------- Leistungsarten ----------
-    { id: 'schadenersatz', group: 'Versicherte Bereiche', title: 'Schadenersatz-Rechtsschutz', modules: ['fv'], limit: 'ja', waiting: 'keine',
+    { id: 'schadenersatz', topics: ['schadenersatz'], group: 'Versicherte Bereiche', title: 'Schadenersatz-Rechtsschutz', modules: ['fv'], limit: 'ja', waiting: 'keine',
       plain: 'Jemand hat Ihnen geschadet und Sie fordern Schadenersatz oder Schmerzensgeld.',
       examples: ['Ein Radfahrer verletzt Sie – Sie verlangen Schmerzensgeld', 'Der Nachbar beschädigt Ihr Auto'],
       notCovered: ['Wenn jemand von Ihnen Schadenersatz verlangt – das ist Sache der Privathaftpflicht'],

@@ -8,10 +8,12 @@ import { annualOf, deadlineRow, deadlinesOf, pastePage, uploadDocuments } from '
 import { contractPage, contractRow } from './contracts';
 import { exchangePage } from './data';
 import { addMenu } from './documents';
+import { manualPage } from './manual';
+import { overlaps, overlapsPage } from './overlaps';
 
 export const overviewPage = (): Page => ({
   id: 'overview', title: 'Versicherungen', large: true,
-  toolbar: () => store.contracts.length ? [toolButton('plus', 'Dokument hinzufügen', addMenu)] : [],
+  toolbar: () => store.contracts.length ? [toolButton('plus', 'Hinzufügen', addMenu)] : [],
   render() {
     const contracts = store.contracts;
     if (!contracts.length) return welcome();
@@ -30,10 +32,19 @@ export const overviewPage = (): Page => ({
         tax ? tile('Steuerlich absetzbar', money(tax), 'beruflicher Anteil') : null),
       all.length ? section('Fristen und Termine', ...all.slice(0, 6).map(({ d, c }) => deadlineRow(d, c, () => navigate(contractPage(c.id))))) : null,
       section('Verträge', ...contracts.map(contractRow)),
+      doubleButton(),
       h('button', { class: 'secondary', onclick: () => switchTab('check') }, icon('help'), ' Bin ich versichert? – Situation suchen'),
       h('p', { class: 'caption pad' }, 'Neue Beitragsrechnungen oder Versicherungsscheine einfach als PDF hinzufügen – die App ordnet sie über die Versicherungsnummer dem Vertrag zu und aktualisiert Beiträge und Fristen.'));
   },
 });
+
+function doubleButton(): HTMLElement | null {
+  const dbl = overlaps().filter((t) => t.contracts >= 2);
+  if (!dbl.length) return null;
+  return h('button', { class: 'plain-button', onclick: () => navigate(overlapsPage()) },
+    banner('info', 'info', h('div', { class: 'headline small' }, `Doppelt abgesichert: ${dbl.length} Bereiche`),
+      h('p', { class: 'sub' }, dbl.slice(0, 4).map((t) => t.topic.name).join(', ') + (dbl.length > 4 ? ' …' : '') + ' – wer zahlt zuerst?')));
+}
 
 const tile = (label: string, value: string, detail: string) =>
   h('div', { class: 'tile' }, h('div', { class: 'tile-label' }, label), h('div', { class: 'tile-value' }, value), h('div', { class: 'tile-detail' }, detail));
@@ -45,6 +56,7 @@ function welcome(): HTMLElement {
       h('p', { class: 'sub center' }, 'Laden Sie Beitragsrechnungen, Versicherungsscheine oder Nachträge als PDF hoch. Die App erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert ist – verschlüsselt nur auf diesem iPhone.')),
     h('button', { class: 'primary', onclick: uploadDocuments }, icon('upload'), ' Erstes PDF hinzufügen'),
     h('button', { class: 'secondary', onclick: () => navigate(pastePage()) }, icon('text'), ' Text aus Foto einfügen'),
+    h('button', { class: 'secondary', onclick: () => navigate(manualPage()) }, icon('bank'), ' Kreditkarte ohne Dokument (Amex, MLP)'),
     h('button', { class: 'secondary', onclick: () => navigate(exchangePage()) }, icon('sync'), ' Daten vom anderen iPhone übernehmen'),
     h('p', { class: 'caption pad' }, 'PDFs aus Mail-Anhängen zuerst in „Dateien“ sichern (Teilen → In Dateien sichern), dann hier auswählen.'));
 }
