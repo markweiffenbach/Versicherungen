@@ -22,6 +22,7 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
 3. **Bedingungen** (`src/core/catalog/`): Für erkannte Produkte sind die Leistungen in Alltagssprache hinterlegt – zusammengefasst
    aus den Bedingungen, die die Versicherer im Internet veröffentlichen. Die Quellen stehen in der App auf jeder Vertragsseite.
    Für Produkte ohne hinterlegte Bedingungen zeigt die App, was in der Sparte üblich ist, und einen Link zur Suche nach den Bedingungen.
+   Kommen mit einem Update Bedingungen für weitere Produkte hinzu, ordnet die App bereits gespeicherte Verträge beim nächsten Entsperren automatisch zu.
 4. **Fristen** (`src/core/deadlines.ts`): Abbuchung, Sonderkündigung nach Beitragserhöhung (1 Monat ab Zugang), letzter Tag der
    ordentlichen Kündigung, Ende der Wartezeit.
 
@@ -30,6 +31,8 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
 | Produkt | Quellen (abgerufen 12.12.2026) |
 | --- | --- |
 | **DOMCURA KomplettSchutz Rechtsschutz** (Concordia), Tarife Sorglos/SorglosPlus | [Leistungsübersicht KomplettSchutz RS](https://vertrieb.domcura.de/fileadmin/pdf/mlp/komplettschutz/dc_ks_lue_rs.pdf) (DC/RS-KS/LUE/2025/04/V01, Vertragsgrundlagen Stand 01.04.2025); [Vertragsgrundlagen Rechtsschutz mit ARB](https://www.domcura.de/fileadmin/content/downloads/rechtsschutz/vertragsgrundlagen_rs.pdf) (DC/RS/P14031/2023/10/V03) für die allgemeinen Regeln |
+| **DOMCURA KomplettSchutz Privathaftpflicht** (Versicherer laut Schein), Basis-/Kompakt-/Optimal-Schutz | [Leistungsübersicht KomplettSchutz PHV](https://vertrieb.domcura.de/fileadmin/pdf/mlp/komplettschutz/dc_ks_lue_phv.pdf) (DC \| PHV-KS \| LUE \| 2023/07 \| V02, Vertragsgrundlagen Stand 01.07.2023); [Vertragsgrundlagen Privathaftpflicht mit AVB](https://www.domcura.de/fileadmin/content/downloads/privathaftpflicht/vertragsgrundlagen_phv.pdf) (DC/PHV/P02027/2024/11/V03) für die allgemeinen Regeln |
+| **DOMCURA KomplettSchutz Hausrat** (Versicherer laut Schein), Basis-/Kompakt-/Optimal-Schutz, Bausteine Elementar, Glas, Fahrrad, Unbenannte Gefahren | [Leistungsübersicht KomplettSchutz Hausrat](https://vertrieb.domcura.de/fileadmin/pdf/mlp/komplettschutz/dc_ks_lue_hr.pdf) (DC/HR-KS/LUE/2023/07/V01, Vertragsgrundlagen Stand 01.07.2023); [Vertragsgrundlagen Hausrat mit VHB 2019](https://www.domcura.de/fileadmin/content/downloads/hausrat/vertragsgrundlagen_hr.pdf) für die allgemeinen Regeln |
 
 Weitere Produkte kommen als neue Datei in `src/core/catalog/` dazu und werden in `src/core/catalog/index.ts` eingetragen.
 Die App lädt selbst nichts aus dem Internet – neue oder geänderte Bedingungen kommen mit einem Update der App.

@@ -72,7 +72,7 @@ export function contractPage(id: string): Page {
 function headerCard(c: Contract, p: Product | undefined, annual: number | undefined): HTMLElement {
   return card(
     h('div', { class: 'contract-head' }, lineIcon(c),
-      h('div', { class: 'grow' }, h('div', { class: 'headline' }, contractTitle(c)), h('div', { class: 'caption' }, LINES[c.line].name + (p ? ` · ${p.insurer}` : c.insurer ? ` · ${c.insurer}` : '')))),
+      h('div', { class: 'grow' }, h('div', { class: 'headline' }, contractTitle(c)), h('div', { class: 'caption' }, LINES[c.line].name + (c.insurer ? ` · ${c.insurer}` : p ? ` · ${p.insurer}` : '')))),
     h('div', { class: 'kv-grid' },
       kv('Versicherungsnummer', c.number),
       annual !== undefined ? kv('Jahresbeitrag', money(annual)) : null,

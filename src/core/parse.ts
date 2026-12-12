@@ -238,7 +238,7 @@ export function parseDocument(rawText: string, today?: ISODate): ParsedDocument 
   const sb = /selbstbeteiligung(?:\s+je\s+(?:schadenfall|rechtsschutzfall|versicherungsfall))?\s*:?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)\s*(?:€|EUR|Euro)/i.exec(flat);
   const deductible = sb ? Number(sb[1].replaceAll('.', '').replace(',', '.')) : undefined;
 
-  const variant = /\b(SorglosPlus|Sorglos-Plus|Sorglos|Komfort-Schutz|Top-Schutz|Premium|Komfort|Basis|Exklusiv)\b/i.exec(flat)?.[1];
+  const variant = /\b(SorglosPlus|Sorglos-Plus|Sorglos|(?:Basis|Kompakt|Optimal|Standard|Komfort|Top)[- ]?Schutz|Premium|Komfort|Basis|Exklusiv)\b/i.exec(flat)?.[1];
 
   const line = detectLine(risk, product, positions.map((p) => p.name).join(' '), flat);
   if (!product && risk) product = risk;

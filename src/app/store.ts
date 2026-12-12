@@ -1,7 +1,8 @@
 // Zentrale App-Daten: Verträge und Dokumente (entschlüsselt nur im Speicher, solange die App entsperrt ist).
 // Original-PDFs liegen getrennt, je Dokument verschlüsselt („file:<id>“), damit die Datenbank klein bleibt.
 import { b64, decryptExchange, encryptExchange, unb64 } from '../core/exchange';
-import { ingest, IngestResult } from '../core/ingest';
+import { todayISO } from '../core/dates';
+import { ingest, IngestResult, relinkCatalog } from '../core/ingest';
 import { mergeData, MergeStats } from '../core/merge';
 import { COLLECTIONS, Collection, Contract, InsDocument, InsuranceData, Rec, alive, emptyData, isInsuranceData } from '../core/model';
 import type { ParsedDocument } from '../core/parse';
@@ -24,6 +25,8 @@ export class InsuranceStore {
     const d = await this.vault.getJSON<InsuranceData>('db');
     this.data = d && isInsuranceData(d) ? d : emptyData();
     this.prefs = (await this.vault.getJSON<Prefs>('prefs')) ?? {};
+    // Neue App-Version mit weiteren Bedingungen: bereits gespeicherte Verträge automatisch zuordnen
+    if (relinkCatalog(this.data, todayISO()) > 0) await this.persist();
     this.emit();
   }
 
@@ -129,6 +132,7 @@ export class InsuranceStore {
       const doc = alive(data.documents).find((d) => d.id === id);
       if (doc && !(await this.file(id))) await this.vault.put('file:' + id, unb64(content));
     }
+    relinkCatalog(data, todayISO());
     this.data = data;
     this.prefs.lastExchange = Date.now();
     await this.persist();

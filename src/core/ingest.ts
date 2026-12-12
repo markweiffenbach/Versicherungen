@@ -1,7 +1,7 @@
 // Ordnet ein ausgewertetes Dokument einem Vertrag zu (über die Versicherungsnummer) bzw. legt einen neuen Vertrag an.
 import { matchProduct } from './catalog';
 import { Contract, InsDocument, InsuranceData, alive, uid } from './model';
-import { ParsedDocument, normalizeNumber } from './parse';
+import { ParsedDocument, detectLine, normalizeNumber, parseDocument } from './parse';
 
 export interface IngestResult {
   contract: Contract;
@@ -16,7 +16,9 @@ export function ingest(data: InsuranceData, p: ParsedDocument, text: string, fil
   const key = p.number ? normalizeNumber(p.number) : undefined;
   let contract = key ? contracts.find((c) => normalizeNumber(c.number) === key) : undefined;
   const newContract = !contract;
-  const product = matchProduct({ product: p.product, insurer: p.insurer, agency: p.agency, text, line: p.line });
+  // Die Sparte im Produktnamen hat Vorrang vor Stichworten irgendwo im Text
+  const byName = detectLine(p.product);
+  const product = matchProduct({ product: p.product, insurer: p.insurer, agency: p.agency, text, line: byName !== 'sonstige' ? byName : p.line });
   if (!contract) {
     contract = {
       id: uid(), updatedAt: now, number: p.number ?? 'ohne Nummer', line: product?.line ?? p.line,
@@ -48,4 +50,29 @@ export function ingest(data: InsuranceData, p: ParsedDocument, text: string, fil
 function variantId(variants: { id: string; name: string }[], found: string): string | undefined {
   const f = found.toLowerCase().replace(/[^a-z]/g, '');
   return variants.find((v) => v.name.toLowerCase().replace(/[^a-z]/g, '') === f)?.id;
+}
+
+/**
+ * Verträge ohne hinterlegte Bedingungen nachträglich zuordnen – z. B. nachdem ein App-Update Bedingungen für weitere
+ * Produkte mitbringt. Nutzt den gespeicherten Text der Dokumente; eigene Einstellungen (Tarif, Name) bleiben.
+ * Gibt die Zahl der neu zugeordneten Verträge zurück.
+ */
+export function relinkCatalog(data: InsuranceData, today: string, now = Date.now()): number {
+  let changed = 0;
+  data.contracts = data.contracts.map((c) => {
+    if (c.deleted || c.catalogId) return c;
+    const docs = alive(data.documents).filter((d) => d.contractId === c.id && d.text).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+    for (const d of docs) {
+      const p = parseDocument(d.text, today);
+      const byName = detectLine(c.product ?? p.product);
+      const line = byName !== 'sonstige' ? byName : c.line !== 'sonstige' ? c.line : undefined;
+      const product = matchProduct({ product: c.product ?? p.product, insurer: c.insurer ?? p.insurer, agency: c.agency ?? p.agency, text: d.text, line });
+      if (!product) continue;
+      changed++;
+      return { ...c, updatedAt: now, catalogId: product.id, line: product.line,
+        variant: c.variant ?? (p.variant ? variantId(product.variants, p.variant) : undefined) };
+    }
+    return c;
+  });
+  return changed;
 }

@@ -1,10 +1,12 @@
 // Bedingungskatalog: ordnet Verträge einem hinterlegten Produkt zu und beantwortet „Bin ich versichert?“.
 import type { Contract, InsDocument } from '../model';
+import { domcuraKsHaftpflicht } from './domcura-ks-haftpflicht';
+import { domcuraKsHausrat } from './domcura-ks-hausrat';
 import { domcuraKsRechtsschutz } from './domcura-ks-rechtsschutz';
 import type { Benefit, ByVariant, Product, Situation, Verdict } from './types';
 import { forVariant } from './types';
 
-export const PRODUCTS: Product[] = [domcuraKsRechtsschutz];
+export const PRODUCTS: Product[] = [domcuraKsRechtsschutz, domcuraKsHaftpflicht, domcuraKsHausrat];
 
 export function productById(id: string | undefined): Product | undefined {
   return PRODUCTS.find((p) => p.id === id);
@@ -55,16 +57,17 @@ export function situationVerdict(p: Product, s: Situation, variant: string | und
   return vals.every((x) => x === vals[0]) ? vals[0] : 'teilweise';
 }
 
-/** Freitextsuche über die Situationen („Vermieter“, „Scheidung“ …). */
-export function searchSituations(p: Product, query: string): Situation[] {
+/** Freitextsuche über die Situationen („Vermieter“, „Scheidung“ …) – mit Trefferpunkten, beste zuerst. */
+export function rankSituations(p: Product, query: string): { s: Situation; score: number }[] {
   const words = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-  if (!words.length) return p.situations;
-  const scored = p.situations.map((s) => {
+  if (!words.length) return p.situations.map((s) => ({ s, score: 0 }));
+  return p.situations.map((s) => {
     const hay = (s.question + ' ' + s.keywords).toLowerCase();
     return { s, score: words.reduce((n, w) => n + (hay.includes(w) ? 2 : hay.includes(w.slice(0, -1)) ? 1 : 0), 0) };
   }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
-  return scored.map((x) => x.s);
 }
+
+export const searchSituations = (p: Product, query: string): Situation[] => rankSituations(p, query).map((x) => x.s);
 
 export function contractProduct(c: Contract): Product | undefined { return productById(c.catalogId); }
 

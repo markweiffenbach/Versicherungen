@@ -1,10 +1,12 @@
 // Tests des Rechenkerns – ausschließlich mit erfundenen Daten (Max Mustermann, ausgedachte Nummern).
 import assert from 'node:assert/strict';
 import { activeModules, benefitCovered, matchProduct, resolve, searchSituations, situationVerdict } from '../src/core/catalog';
+import { domcuraKsHaftpflicht as phv } from '../src/core/catalog/domcura-ks-haftpflicht';
+import { domcuraKsHausrat as hr } from '../src/core/catalog/domcura-ks-hausrat';
 import { domcuraKsRechtsschutz as ks } from '../src/core/catalog/domcura-ks-rechtsschutz';
 import { contractDeadlines } from '../src/core/deadlines';
 import { decryptExchange, encryptExchange } from '../src/core/exchange';
-import { ingest } from '../src/core/ingest';
+import { ingest, relinkCatalog } from '../src/core/ingest';
 import { mergeData } from '../src/core/merge';
 import { emptyData } from '../src/core/model';
 import { annualGross, detectLine, parseDocument, parseMoney } from '../src/core/parse';
@@ -152,6 +154,72 @@ test('Zuordnung zum Vertrag und Fristen', () => {
   const k = dl.find((d) => d.kind === 'kuendigung')!;
   assert.equal(k.date, '2027-09-30');
   assert.equal(dl.find((d) => d.kind === 'zahlung')?.date, '2027-01-04');
+});
+
+const PHV_RECHNUNG = RECHNUNG
+  .replace('DOMCURA KomplettSchutz Rechtsschutz', 'DOMCURA KomplettSchutz Privathaftpflicht Optimal-Schutz')
+  .replace('Concordia Versicherungs-Gesellschaft a.G.', 'Muster Allgemeine Versicherungs-AG')
+  .replace('Versichertes Risiko   Rechtsschutz', 'Versichertes Risiko   Privathaftpflicht')
+  .replace(/Familien- und Verkehrs-RS[^\n]*\nWohnungs- und Grundstücks-RS\nInland/, 'Privathaftpflicht Familie')
+  .replace('Zu Ihrem Rechtsschutzvertrag', 'Zu Ihrem Vertrag')
+  .replace('1234567-8-0000', '7654321-0-0000');
+const HR_RECHNUNG = PHV_RECHNUNG
+  .replace('Privathaftpflicht Optimal-Schutz', 'Hausrat')
+  .replace('Versichertes Risiko   Privathaftpflicht', 'Versichertes Risiko   Hausrat')
+  .replace('Privathaftpflicht Familie', 'Hausratversicherung   80,00 €   15,20 €   95,20 €\nFahrraddiebstahl')
+  .replace('7654321-0-0000', '5555555-5-0000');
+
+test('Privathaftpflicht und Hausrat erkennen', () => {
+  const p = parseDocument(PHV_RECHNUNG, TODAY);
+  assert.equal(p.line, 'haftpflicht');
+  assert.equal(p.variant, 'Optimal-Schutz');
+  assert.equal(matchProduct({ ...p, text: PHV_RECHNUNG })?.id, 'domcura-ks-haftpflicht');
+  const data = emptyData();
+  const r = ingest(data, p, PHV_RECHNUNG, { hasFile: false });
+  assert.equal(r.contract.catalogId, 'domcura-ks-haftpflicht');
+  assert.equal(r.contract.variant, 'optimal');
+  const h = parseDocument(HR_RECHNUNG, TODAY);
+  assert.equal(h.line, 'hausrat');
+  assert.equal(matchProduct({ ...h, text: HR_RECHNUNG })?.id, 'domcura-ks-hausrat');
+  // Rechtsschutz bleibt Rechtsschutz
+  assert.equal(matchProduct({ ...parseDocument(RECHNUNG, TODAY), text: RECHNUNG })?.id, 'domcura-ks-rechtsschutz');
+});
+
+test('Hausrat-Bausteine aus den Beitragspositionen', () => {
+  const h = parseDocument(HR_RECHNUNG, TODAY);
+  const mods = activeModules(hr, [{ positions: h.positions } as never]);
+  assert.deepEqual(mods.sort(), ['fahrrad', 'hr']);
+  const fahrrad = hr.situations.find((s) => s.id === 'h-fahrrad')!;
+  const flut = hr.situations.find((s) => s.id === 'h-starkregen')!;
+  assert.equal(situationVerdict(hr, fahrrad, 'kompakt', mods), 'ja');
+  assert.equal(situationVerdict(hr, flut, 'kompakt', mods), 'nein');
+  // Ohne Positionen: alle Bausteine annehmen
+  assert.equal(activeModules(hr, []).length, hr.modules.length);
+});
+
+test('Haftpflicht: Leistungen je Schutzstufe und Suche', () => {
+  const geliehen = phv.benefits.find((b) => b.id === 'geliehen')!;
+  assert.equal(benefitCovered(phv, geliehen, 'basis', []), 'nein');
+  assert.equal(benefitCovered(phv, geliehen, 'kompakt', []), 'ja');
+  assert.equal(benefitCovered(phv, geliehen, undefined, []), 'teilweise');
+  assert.equal(searchSituations(phv, 'Schlüssel verloren')[0].id, 'p-schluessel');
+  assert.equal(searchSituations(hr, 'Fahrrad gestohlen')[0].id.startsWith('h-fahrrad'), true);
+  // Jede Situation verweist auf eine vorhandene Leistung
+  for (const p of [ks, phv, hr]) for (const s of p.situations) if (s.benefit) assert.ok(p.benefits.some((b) => b.id === s.benefit), `${p.id}: ${s.id} → ${s.benefit}`);
+  for (const p of [ks, phv, hr]) assert.equal(new Set(p.benefits.map((b) => b.id)).size, p.benefits.length, p.id + ': doppelte Leistungs-ID');
+});
+
+test('Vorhandene Verträge nach einem Update zuordnen', () => {
+  const data = emptyData();
+  const p = parseDocument(PHV_RECHNUNG, TODAY);
+  const r = ingest(data, p, PHV_RECHNUNG, { hasFile: false });
+  // Simuliert einen Vertrag aus einer App-Version ohne Haftpflicht-Bedingungen
+  data.contracts.push({ ...r.contract, catalogId: undefined, variant: undefined });
+  data.documents.push(r.document);
+  assert.equal(relinkCatalog(data, TODAY), 1);
+  assert.equal(data.contracts[0].catalogId, 'domcura-ks-haftpflicht');
+  assert.equal(data.contracts[0].variant, 'optimal');
+  assert.equal(relinkCatalog(data, TODAY), 0);
 });
 
 test('Austausch verschlüsselt und zusammenführen', async () => {

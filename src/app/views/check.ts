@@ -1,5 +1,5 @@
 // Reiter „Versichert?“: Alltagssituationen durchsuchen – mit klarer Antwort je Vertrag.
-import { activeModules, contractProduct, searchSituations, situationVerdict } from '../../core/catalog';
+import { activeModules, contractProduct, rankSituations, situationVerdict } from '../../core/catalog';
 import { forVariant } from '../../core/catalog/types';
 import { sortDocs } from '../../core/deadlines';
 import { h, icon } from '../dom';
@@ -22,10 +22,19 @@ export function checkPage(onlyContractId?: string): Page {
       }
       const results = h('div', { class: 'stack' });
       const draw = () => {
-        results.replaceChildren(...contracts.map((c) => {
+        const all = contracts.map((c) => {
           const p = contractProduct(c)!;
-          const modules = activeModules(p, sortDocs(store.docsOf(c.id)).slice(0, 1));
-          const hits = searchSituations(p, lastQuery);
+          const ranked = rankSituations(p, lastQuery);
+          return { c, p, modules: activeModules(p, sortDocs(store.docsOf(c.id)).slice(0, 1)), ranked, hits: ranked.map((x) => x.s), best: ranked[0]?.score ?? 0 };
+        });
+        // Schwache Treffer (nur ein Teil der Stichworte passt) ausblenden, wenn es deutlich bessere gibt
+        const top = Math.max(0, ...all.map((x) => x.best));
+        if (top > 2) for (const x of all) x.hits = x.ranked.filter((r) => r.score * 2 > top).map((r) => r.s);
+        // Der Vertrag mit der besten Antwort zuerst
+        if (lastQuery.trim()) all.sort((a, b) => b.best - a.best);
+        // Bei einer Suche nur die Verträge zeigen, die etwas dazu sagen
+        const shown = lastQuery.trim() && all.some((x) => x.hits.length) ? all.filter((x) => x.hits.length) : all;
+        results.replaceChildren(...shown.map(({ c, p, modules, hits }) => {
           return h('section', { class: 'group' }, contracts.length > 1 || !onlyContractId ? h('h3', { class: 'group-title' }, contractTitle(c)) : null,
             h('div', { class: 'group-body' }, ...(hits.length ? hits.map((s) => {
               const v = situationVerdict(p, s, c.variant, modules);
@@ -35,7 +44,7 @@ export function checkPage(onlyContractId?: string): Page {
               return h('details', { class: 'situation' },
                 h('summary', null, h('span', { class: 'grow' }, s.question), verdictBadge(v)),
                 h('div', { class: 'situation-body' },
-                  h('p', { class: 'small pre' }, notInContract ? 'Nein – der passende Baustein ist in Ihrem Vertrag nicht enthalten.' : ans),
+                  h('p', { class: 'small pre' }, notInContract ? 'Nein – der passende Baustein ist laut Ihren Dokumenten nicht im Vertrag. Steht er im Versicherungsschein, gilt die Leistung trotzdem.' : ans),
                   s.benefit ? h('button', { class: 'link-button small', onclick: () => navigate(benefitPage(c.id, s.benefit!)) }, 'Details zur Leistung ›') : null));
             }) : [h('div', { class: 'row' }, h('span', { class: 'caption' }, 'Keine passende Situation gefunden. Tipp: andere Stichworte versuchen oder die kostenlose Telefonberatung nutzen.'))])));
         }));
