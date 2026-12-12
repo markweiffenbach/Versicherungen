@@ -14,6 +14,8 @@ import { emptyData } from '../src/core/model';
 import { annualGross, detectLine, parseDocument, parseMoney } from '../src/core/parse';
 import { layoutLines } from '../src/core/pdftext';
 import { isContractOverview, parseContractOverview } from '../src/core/overview';
+import { parseCsv, readTableFile } from '../src/core/table';
+import { amount, importTable } from '../src/core/tableimport';
 
 const tests: [string, () => void | Promise<void>][] = [];
 const test = (name: string, fn: () => void | Promise<void>) => tests.push([name, fn]);
@@ -455,6 +457,128 @@ test('Versicherungsschein lesen (Bausteine, Summen, Ablauf)', () => {
   assert.deepEqual(activeModules(hr, data.documents).sort(), ['elementar', 'fahrrad', 'hr', 'unbenannt']);
   assert.equal(r2.contract.facts!.find((f) => f.label === 'Bündelrabatt')?.value, '10 %');
   assert.equal(r2.contract.factsFrom, '2026-09-30');
+});
+
+// Minimale .xlsx-Datei bauen (wie sie Google Tabellen liefert: gemeinsame Texte, Zahlen als Zahl, Texte gepackt)
+async function xlsx(rows: (string | number)[][]): Promise<Uint8Array> {
+  const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const shared: string[] = [];
+  const col = (i: number) => String.fromCharCode(65 + (i % 26)).padStart(i >= 26 ? 2 : 1, 'A');
+  const sheet = '<?xml version="1.0"?><worksheet><sheetData>' + rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
+    if (v === '') return '';
+    const ref = `${col(ci)}${ri + 1}`;
+    if (typeof v === 'number') return `<c r="${ref}"><v>${v}</v></c>`;
+    shared.push(v);
+    return `<c r="${ref}" t="s"><v>${shared.length - 1}</v></c>`;
+  }).join('') + '</row>').join('') + '</sheetData></worksheet>';
+  const ss = '<?xml version="1.0"?><sst>' + shared.map((x) => `<si><t xml:space="preserve">${esc(x)}</t></si>`).join('') + '</sst>';
+  const files: [string, string, boolean][] = [
+    ['xl/workbook.xml', '<workbook><sheets><sheet name="Verträge" sheetId="1" r:id="rId3"/></sheets></workbook>', false],
+    ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId3" Type="worksheet" Target="worksheets/sheet7.xml"/></Relationships>', false],
+    ['xl/worksheets/sheet7.xml', sheet, true],
+    ['xl/sharedStrings.xml', ss, true],
+  ];
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  const central: Uint8Array[] = [];
+  let off = 0;
+  for (const [name, content, pack] of files) {
+    const raw = enc.encode(content);
+    const data = pack ? new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()) : raw;
+    const n = enc.encode(name);
+    const local = new Uint8Array(30 + n.length); const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(8, pack ? 8 : 0, true); lv.setUint32(18, data.length, true); lv.setUint32(22, raw.length, true); lv.setUint16(26, n.length, true); local.set(n, 30);
+    const cen = new Uint8Array(46 + n.length); const cv = new DataView(cen.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(10, pack ? 8 : 0, true); cv.setUint32(20, data.length, true); cv.setUint32(24, raw.length, true); cv.setUint16(28, n.length, true); cv.setUint32(42, off, true); cen.set(n, 46);
+    parts.push(local, data); central.push(cen); off += local.length + data.length;
+  }
+  const cenLen = central.reduce((a, b) => a + b.length, 0);
+  const end = new Uint8Array(22); const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true); ev.setUint32(12, cenLen, true); ev.setUint32(16, off, true);
+  const all = [...parts, ...central, end];
+  const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+  let p = 0; for (const x of all) { out.set(x, p); p += x.length; }
+  return out;
+}
+
+const HEAD = ['Übernehmen', 'Sparte', 'Produkt', 'Versicherer', 'Verwaltet von', 'Versicherungsnummer', 'Versicherungsnehmer', 'Stufe', 'Bausteine im Vertrag',
+  'Nicht versichert', 'Versicherungsbeginn', 'Ablauf / Hauptfälligkeit', 'Beitrag je Zahlung (€)', 'Zahlungen im Jahr', 'Jahresbeitrag (€)', 'Selbstbeteiligung (€)',
+  'Versicherungs- / Deckungssumme', 'Wohnfläche (m²)', 'Fahrrad bis (€)', 'Tarifart', 'Bündelrabatt', 'Betreut von', 'Stand', 'Quelle', 'Hinweis'];
+
+test('Tabelle übernehmen (Excel und CSV)', async () => {
+  assert.equal(amount('74,05'), 74.05);
+  assert.equal(amount('7.400'), 7400);
+  assert.equal(amount('1.234,56 €'), 1234.56);
+  assert.equal(amount('50 Mio. €'), 50_000_000);
+  assert.equal(amount('abc'), undefined);
+
+  const data = emptyData();
+  const r0 = ingest(data, parseDocument(RECHNUNG, TODAY), RECHNUNG, { hasFile: false });
+  data.contracts.push(r0.contract); data.documents.push(r0.document);
+
+  const bytes = await xlsx([
+    ['Versicherungen – Import'],
+    [],
+    HEAD,
+    ['ja', 'Privathaftpflicht', 'DOMCURA KomplettSchutz Privathaftpflicht', '', 'DOMCURA AG', '\'KS-02-0000001', 'Max Mustermann', 'Optimal', '', '', '01.02.2020', '', 50, 1, 50, 0, 50000000, '', '', 'Partnertarif', '10 %', 'Beispiel Finanzberatung', '30.09.2026', 'Vertragsübersicht', ''],
+    ['ja', 'Hausrat', 'DOMCURA KomplettSchutz Hausrat', 'Muster Versicherung AG', 'DOMCURA AG', 'KS-03-0000002', 'Max Mustermann', 'Optimal', 'Unbenannte Gefahren, Weitere Elementargefahren, Fahrraddiebstahl', 'Glasbruch', '23.05.2025', '24.05.2027', 150.5, 1, 150.5, 0, 80000, 100, 5000, 'Öffentlicher Dienst', '10 %', '', '22.04.2026', 'Versicherungsschein', 'Kündigung 3 Monate vor Ablauf'],
+    ['ja', 'Rechtsschutz', 'DOMCURA KomplettSchutz Rechtsschutz', '', '', '1234567-8-0000', '', '', 'Familien- und Verkehrs-Rechtsschutz, Wohnungs- und Grundstücks-Rechtsschutz Inland', '', '01.01.2006', '01.01.', 178.5, 1, 178.5, '', '', '', '', 'Familientarif', '', '', '22.11.2026', 'Rechnung', 'Tarif im Schein prüfen'],
+    ['ja', 'Kreditkarte', 'American Express Platinum Card', '', 'American Express', '–', '', '', '', '', '', '', 720, 1, 720, '', '', '', '', '', '', '', '12.12.2026', '', ''],
+    ['ja', 'Unfall', 'Muster Unfallversicherung', 'Muster Unfall AG', '', 'UV-0000003', 'Max Mustermann', '', '', '', '', '', 5.54, 12, '', '', '', '', '', '', '', '', '12.12.2026', '', ''],
+    ['nein', 'Krankenversicherung', 'Muster Kranken AG', '', '', 'KV-1', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Gesundheits-App'],
+  ]);
+  const table = await readTableFile(bytes);
+  assert.equal(table[2][0], 'Übernehmen');
+  assert.equal(table[3][12], '50');
+  const r = importTable(data, table, TODAY, 1);
+  assert.equal(r.created.length, 4);
+  assert.equal(r.updated.length, 1);
+  assert.equal(r.skipped.length, 1);
+  const by = (n: string) => r.contracts.find((c) => c.number === n)!;
+  const phvC = by('KS-02-0000001');
+  assert.equal(phvC.catalogId, phv.id);
+  assert.equal(phvC.variant, 'optimal');
+  assert.equal(phvC.fee, 50);
+  assert.equal(phvC.startDate, '2020-02-01');
+  assert.deepEqual(phvC.facts?.find((f) => f.label === 'Deckungssumme')?.value, '50.000.000 €');
+  const hrC = by('KS-03-0000002');
+  assert.equal(hrC.catalogId, hr.id);
+  assert.equal(hrC.facts?.find((f) => f.label === 'Fahrraddiebstahl')?.value, 'bis 5.000 € insgesamt');
+  assert.equal(hrC.facts?.find((f) => f.label === 'Wohnfläche')?.value, '100 m²');
+  assert.equal(hrC.note, 'Kündigung 3 Monate vor Ablauf');
+  const hrDoc = r.documents.find((d) => d.contractId === hrC.id)!;
+  assert.equal(hrDoc.kind, 'tabelle');
+  assert.equal(hrDoc.periodTo, '2027-05-24');
+  assert.deepEqual(activeModules(hr, [hrDoc]).sort(), ['elementar', 'fahrrad', 'hr', 'unbenannt']);
+  const rsC = by('1234567-8-0000');
+  assert.equal(rsC.id, r0.contract.id);
+  assert.equal(rsC.startDate, '2006-01-01');
+  const rsDoc = r.documents.find((d) => d.contractId === rsC.id)!;
+  assert.equal(rsDoc.periodTo, '2027-01-01');
+  // Die Rechnung bleibt maßgeblich für die Bausteine
+  assert.deepEqual(activeModules(ks, [r0.document, rsDoc]), activeModules(ks, [r0.document]));
+  const card = r.contracts.find((c) => c.line === 'karte')!;
+  assert.equal(card.catalogId, amex.id);
+  assert.equal(card.fee, 720);
+  const uv = by('UV-0000003');
+  assert.equal(uv.line, 'unfall');
+  assert.equal(uv.fee, 66.48);
+  assert.equal(importTable(emptyData(), [['Sparte', 'Produkt', 'Beitrag je Zahlung', 'Zahlungen im Jahr', 'Wohnfläche'], ['Unfall', 'X', '5.54', '12.0', '139.0']], TODAY).created[0].fee, 66.48);
+
+  // Zweimal übernehmen legt nichts doppelt an
+  data.contracts.push(...r.created); data.documents.push(...r.documents);
+  const again = importTable(data, table, TODAY, 2);
+  assert.equal(again.created.length, 0);
+  assert.equal(again.updated.length, 5);
+  assert.ok(again.documents.every((d) => r.documents.some((x) => x.id === d.id)));
+
+  // CSV mit Semikolon und Anführungszeichen (Excel/Numbers in Deutschland)
+  const csv = '﻿Sparte;Produkt;Versicherungsnummer;Jahresbeitrag;Hinweis\r\nKreditkarte;MLP Mastercard Platinum;;"0";"Gebühr je nach Umsatz; selbst eintragen"\r\n';
+  const t2 = parseCsv(csv);
+  assert.equal(t2[1][4], 'Gebühr je nach Umsatz; selbst eintragen');
+  const r2 = importTable(emptyData(), t2, TODAY);
+  assert.equal(r2.created[0].catalogId, mlp.id);
+  assert.equal(r2.created[0].fee, 0);
 });
 
 test('Austausch verschlüsselt und zusammenführen', async () => {

@@ -3,10 +3,11 @@ import { LINES, contractProduct } from '../../core/catalog';
 import { formatDE } from '../../core/dates';
 import { Deadline, contractDeadlines, currentAnnualPremium, money } from '../../core/deadlines';
 import type { Contract } from '../../core/model';
+import type { TableImportResult } from '../../core/tableimport';
 import { h, icon } from '../dom';
 import { readPdf } from '../pdf';
 import { message, store } from '../store';
-import { Page, back, badge, banner, card, field, navigate, pickFiles, refresh, today } from '../ui';
+import { Page, back, badge, banner, card, field, navRow, navigate, pickFiles, refresh, today, twoLine } from '../ui';
 import { contractPage } from './contracts';
 
 export function contractTitle(c: Contract): string {
@@ -48,6 +49,33 @@ export async function uploadDocuments() {
   const files = await pickFiles('application/pdf,.pdf', true);
   if (!files.length) return;
   navigate(importPage(files));
+}
+
+/** Verträge aus einer Tabelle (Excel aus Google Tabellen/Numbers, oder CSV) übernehmen. */
+export async function uploadTable() {
+  const [file] = await pickFiles('.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', false);
+  if (!file) return;
+  try {
+    const r = await store.addTable(new Uint8Array(await file.arrayBuffer()));
+    navigate(tableResultPage(file.name, r));
+  } catch (e) {
+    alert('Die Tabelle konnte nicht gelesen werden: ' + message(e));
+  }
+}
+
+function tableResultPage(name: string, r: TableImportResult): Page {
+  const row = (c: Contract, state: string) => navRow([icon('checkCircle', 'icon green'), twoLine(contractTitle(c), `${state}${c.number !== 'ohne Nummer' ? ' · Nr. ' + c.number : ''}`)], () => navigate(contractPage(c.id)));
+  return {
+    id: 'table-result', title: 'Tabelle übernommen',
+    render: () => h('div', { class: 'page stack' },
+      card(h('h4', null, name), h('p', null, `${r.created.length} neu angelegt, ${r.updated.length} ergänzt${r.skipped.length ? `, ${r.skipped.length} übersprungen` : ''}.`)),
+      r.created.length || r.updated.length ? h('section', { class: 'group' }, h('div', { class: 'group-body' },
+        ...r.created.map((c) => row(c, 'Neu')), ...r.updated.map((c) => row(c, 'Ergänzt')))) : null,
+      r.skipped.length ? h('section', { class: 'group' }, h('div', { class: 'group-body' },
+        ...r.skipped.map((s) => h('div', { class: 'nav-row top' }, icon('alert', 'icon orange'), h('div', { class: 'grow caption' }, `Zeile ${s.row}: ${s.reason}`))))) : null,
+      h('button', { class: 'primary', onclick: () => back() }, 'Fertig'),
+      h('p', { class: 'caption pad' }, 'Eine Zeile je Vertrag; die Spalten werden an ihrer Überschrift erkannt. Zeilen mit „nein“ in „Übernehmen“ werden ausgelassen. Angaben aus späteren Dokumenten (z. B. Rechnungen) haben Vorrang beim Beitrag.')),
+  };
 }
 
 interface ImportItem { name: string; state: 'wait' | 'ok' | 'error' | 'empty'; text?: string; contractIds?: string[]; newContract?: boolean; replaced?: boolean; error?: string }

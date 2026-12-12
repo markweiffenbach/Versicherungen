@@ -6,6 +6,8 @@ import { ingest, IngestResult, relinkCatalog } from '../core/ingest';
 import { mergeData, MergeStats } from '../core/merge';
 import { COLLECTIONS, Collection, Contract, InsDocument, InsuranceData, Rec, alive, emptyData, isInsuranceData, uid } from '../core/model';
 import { type ParsedDocument, parseDocument } from '../core/parse';
+import { readTableFile } from '../core/table';
+import { type TableImportResult, importTable } from '../core/tableimport';
 import { isContractOverview, parseContractOverview } from '../core/overview';
 import { Vault } from './vault';
 
@@ -89,6 +91,17 @@ export class InsuranceStore {
     await this.persist();
     this.emit();
     return results;
+  }
+
+  /** Verträge aus einer Tabelle (Excel/CSV) übernehmen. */
+  async addTable(bytes: Uint8Array): Promise<TableImportResult> {
+    if (!this.data) throw new Error('gesperrt');
+    const r = importTable(this.data, await readTableFile(bytes), todayISO());
+    for (const c of r.contracts) this.put('contracts', c);
+    for (const d of r.documents) this.put('documents', d);
+    await this.persist();
+    this.emit();
+    return r;
   }
 
   /** Vertrag ohne Dokument anlegen, z. B. eine Kreditkarte mit Versicherungspaket. */

@@ -9,7 +9,7 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
 | **Übersicht** | Beiträge im Jahr/Monat, steuerlich absetzbarer Anteil, dringende Fristen (z. B. Sonderkündigung nach Beitragserhöhung), alle Verträge |
 | **Verträge** | je Vertrag: Bausteine, Leistungen auf einen Blick mit Ampel „versichert / teilweise / nicht versichert“, Höchstbeträge, Wartezeiten, Beispiele und Ausschlüsse, Beitrag und Beitragsverlauf, Fristen, „Im Streitfall – so gehen Sie vor“, Kontakte, Quellen |
 | **Versichert?** | Alltagssituationen durchsuchen („Vermieter“, „Kündigung“, „Scheidung“, „geblitzt“ …) mit klarer Antwort für den eigenen Tarif |
-| **Dokumente** | PDFs hinzufügen (mehrere auf einmal), erkannte Angaben, Original ansehen, erkannter Text; eingescannte Briefe per Live Text → „Text einfügen“ |
+| **Dokumente** | PDFs hinzufügen (mehrere auf einmal), erkannte Angaben, Original ansehen, erkannter Text; eingescannte Briefe per Live Text → „Text einfügen“; Verträge aus einer Tabelle (Excel/CSV) übernehmen |
 | **Daten** | Austausch zwischen den iPhones per AirDrop, Datenschutz, hinterlegte Bedingungen, alles löschen |
 
 ## So funktioniert es
@@ -24,6 +24,12 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
    der per Live Text aus einem Foto kopiert wurde (Bezeichnungen und Werte stehen dann nicht in derselben Zeile).
    **Versicherungsscheine** liefern zusätzlich die Bausteine mit Beitrag („Prämienberechnung“), Ablauf und Hauptfälligkeit.
    Für die Bausteine zählen Versicherungsschein und neueste Rechnung zusammen; eine Vertragsübersicht nur, wenn es beides nicht gibt.
+   **Tabellen** (Excel `.xlsx`, z. B. aus Google Tabellen exportiert, oder CSV; `src/core/table.ts`, `src/core/tableimport.ts`):
+   eine Zeile je Vertrag, Spalten werden an der Überschrift erkannt (Sparte, Produkt, Versicherungsnummer, Stufe, Bausteine,
+   Nicht versichert, Beginn, Ablauf, Beitrag je Zahlung / Zahlungen im Jahr / Jahresbeitrag, Selbstbeteiligung, Summe,
+   Wohnfläche, Fahrrad bis, Tarifart, Bündelrabatt, Betreut von, Stand, Hinweis). Zeilen mit „nein“ in „Übernehmen“ werden
+   ausgelassen. Vorhandene Verträge werden ergänzt; erneutes Übernehmen legt nichts doppelt an. Die Excel-Datei wird ohne
+   Bibliothek entpackt (eingebaute `DecompressionStream`).
 3. **Bedingungen** (`src/core/catalog/`): Für erkannte Produkte sind die Leistungen in Alltagssprache hinterlegt – zusammengefasst
    aus den Bedingungen, die die Versicherer im Internet veröffentlichen. Die Quellen stehen in der App auf jeder Vertragsseite.
    Für Produkte ohne hinterlegte Bedingungen zeigt die App, was in der Sparte üblich ist, und einen Link zur Suche nach den Bedingungen.

@@ -59,7 +59,7 @@ function mergeFacts(c: Contract, p: ParsedDocument): Pick<Contract, 'facts' | 'f
   return { facts: [...map].map(([label, value]) => ({ label, value })), factsFrom: newer ? p.date ?? c.factsFrom : c.factsFrom };
 }
 
-function variantId(variants: { id: string; name: string }[], found: string): string | undefined {
+export function variantId(variants: { id: string; name: string }[], found: string): string | undefined {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
   const f = norm(found);
   // „Optimal“ passt zu „Optimal-Schutz“, „Sorglos Plus“ zu „SorglosPlus“

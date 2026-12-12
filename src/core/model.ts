@@ -46,7 +46,7 @@ export interface Fact { label: string; value: string }
 
 export interface Position { name: string; net?: number; tax?: number; gross?: number }
 
-export type DocKind = 'rechnung' | 'police' | 'nachtrag' | 'anpassung' | 'kuendigung' | 'uebersicht' | 'sonstiges';
+export type DocKind = 'rechnung' | 'police' | 'nachtrag' | 'anpassung' | 'kuendigung' | 'uebersicht' | 'tabelle' | 'sonstiges';
 
 /** Ein hochgeladenes Dokument mit den daraus gelesenen Angaben. */
 export interface InsDocument extends Rec {
@@ -113,5 +113,6 @@ export const KIND_LABEL: Record<DocKind, string> = {
   anpassung: 'Beitragsanpassung',
   kuendigung: 'Kündigung/Bestätigung',
   uebersicht: 'Vertragsübersicht',
+  tabelle: 'Tabelle',
   sonstiges: 'Schreiben',
 };

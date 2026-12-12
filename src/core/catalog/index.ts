@@ -28,7 +28,7 @@ export function activeModules(p: Product, docs: InsDocument[]): string[] {
   const latest = (list: InsDocument[]) => [...list].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
   const withPos = docs.filter((d) => d.positions?.length);
   const police = latest(withPos.filter((d) => d.kind === 'police' || d.kind === 'nachtrag'));
-  const invoice = latest(withPos.filter((d) => d.kind !== 'police' && d.kind !== 'nachtrag' && d.kind !== 'uebersicht'));
+  const invoice = latest(withPos.filter((d) => d.kind !== 'police' && d.kind !== 'nachtrag' && d.kind !== 'uebersicht' && d.kind !== 'tabelle'));
   const sources = police || invoice ? [police, invoice].filter((d): d is InsDocument => !!d) : [latest(withPos)].filter((d): d is InsDocument => !!d);
   const names = sources.flatMap((d) => d.positions.map((x) => x.name));
   if (!names.length) return p.modules.map((m) => m.id);
