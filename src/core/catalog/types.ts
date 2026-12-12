@@ -22,6 +22,8 @@ export interface Benefit {
   modules?: string[];
   notCovered?: string[];
   ref?: string;
+  /** Bezeichnung einer Vertragsangabe (Contract.facts), die den allgemeinen Höchstbetrag ersetzt, z. B. „Fahrraddiebstahl“. */
+  fact?: string;
   /** Voraussetzung, die man leicht übersieht, z. B. „nur wenn mit der Karte bezahlt“. */
   condition?: string;
   /** Themen für den Vergleich „Doppelt abgesichert“ (siehe topics.ts). */

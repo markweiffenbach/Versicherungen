@@ -69,7 +69,7 @@ export const domcuraKsHausrat: Product = {
       notCovered: ['Abnutzung, Verschleiß, Bedienungsfehler im üblichen Rahmen nach den Bedingungen'],
       ref: LUE },
     // ---------- Diebstahl-Extras ----------
-    { id: 'fahrrad', group: 'Diebstahl außerhalb der Wohnung', title: 'Fahrraddiebstahl', modules: ['fahrrad'], limit: 'bis zum vereinbarten Betrag',
+    { id: 'fahrrad', group: 'Diebstahl außerhalb der Wohnung', title: 'Fahrraddiebstahl', modules: ['fahrrad'], limit: 'bis zum vereinbarten Betrag', fact: 'Fahrraddiebstahl',
       plain: 'Ihr abgeschlossenes Fahrrad oder Pedelec wird gestohlen – egal wo und zu welcher Uhrzeit (keine Nachtzeitklausel).',
       examples: ['Das am Bahnhof angeschlossene E-Bike ist weg'],
       notCovered: ['Nicht abgeschlossene Fahrräder', 'S-Pedelecs und Fahrräder mit Versicherungspflicht'],

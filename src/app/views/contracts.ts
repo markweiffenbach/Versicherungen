@@ -1,5 +1,5 @@
 // Reiter „Verträge“: Liste und Vertragsseite mit verständlich aufbereiteten Leistungen.
-import { LINES, activeModules, benefitCovered, contractProduct, hasModules, resolve } from '../../core/catalog';
+import { LINES, activeModules, benefitCovered, contractProduct, hasModules, limitFor, resolve } from '../../core/catalog';
 import type { Benefit, Product } from '../../core/catalog';
 import type { InfoSection } from '../../core/catalog/types';
 import { formatDE } from '../../core/dates';
@@ -83,7 +83,8 @@ function headerCard(c: Contract, p: Product | undefined, annual: number | undefi
       c.agency ? kv('Verwaltet von', c.agency) : null,
       c.advisor ? kv('Betreut von', c.advisor) : null,
       c.startDate ? kv('Versichert seit', formatDE(c.startDate)) : null,
-      c.deductible !== undefined ? kv('Selbstbeteiligung', c.deductible ? money(c.deductible, 0) : 'keine') : null),
+      c.deductible !== undefined ? kv('Selbstbeteiligung', c.deductible ? money(c.deductible, 0) : 'keine') : null,
+      ...(c.facts ?? []).map((f) => kv(f.label, f.value))),
     c.note ? h('p', { class: 'caption', style: 'margin-top:8px' }, c.note) : null);
 }
 const kv = (label: string, value: string) => h('div', { class: 'kv-cell' }, h('div', { class: 'caption' }, label), h('div', { class: 'kv-value' }, value));
@@ -129,7 +130,7 @@ function benefitsSections(c: Contract, p: Product, modules: string[]): HTMLEleme
 
 function benefitRow(c: Contract, p: Product, b: Benefit, modules: string[]): HTMLElement {
   const v = benefitCovered(p, b, c.variant, modules);
-  const lim = resolve(p, b.limit, c.variant);
+  const lim = limitFor(c, p, b);
   const limText = lim && !['ja', 'nein'].includes(lim.text) ? lim.text : '';
   return navRow([h('div', { class: 'grow' }, h('div', { class: 'row-title' }, b.title), h('div', { class: 'caption clamp' }, limText || b.plain), b.condition ? h('div', { class: 'caption warn-text' }, b.condition) : null), verdictBadge(v, v === 'teilweise' && lim?.differs ? 'je nach Tarif' : undefined)],
     () => navigate(benefitPage(c.id, b.id)));
@@ -145,7 +146,7 @@ export function benefitPage(contractId: string, benefitId: string): Page {
       if (!c || !p || !b) return h('div', { class: 'page' }, empty('Nicht gefunden.'));
       const modules = activeModules(p, sortDocs(store.docsOf(c.id)).slice(0, 1));
       const v = benefitCovered(p, b, c.variant, modules);
-      const lim = resolve(p, b.limit, c.variant);
+      const lim = limitFor(c, p, b);
       const wait = resolve(p, b.waiting, c.variant);
       const moduleNames = (b.modules ?? []).map((m) => p.modules.find((x) => x.id === m)?.name).filter(Boolean);
       return h('div', { class: 'page stack' },

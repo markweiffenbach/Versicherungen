@@ -3,7 +3,6 @@ import { LINES, contractProduct } from '../../core/catalog';
 import { formatDE } from '../../core/dates';
 import { Deadline, contractDeadlines, currentAnnualPremium, money } from '../../core/deadlines';
 import type { Contract } from '../../core/model';
-import { parseDocument } from '../../core/parse';
 import { h, icon } from '../dom';
 import { readPdf } from '../pdf';
 import { message, store } from '../store';
@@ -51,7 +50,7 @@ export async function uploadDocuments() {
   navigate(importPage(files));
 }
 
-interface ImportItem { name: string; state: 'wait' | 'ok' | 'error' | 'empty'; text?: string; contractId?: string; newContract?: boolean; replaced?: boolean; error?: string }
+interface ImportItem { name: string; state: 'wait' | 'ok' | 'error' | 'empty'; text?: string; contractIds?: string[]; newContract?: boolean; replaced?: boolean; error?: string }
 
 function importPage(files: File[]): Page {
   const items: ImportItem[] = files.map((f) => ({ name: f.name, state: 'wait' }));
@@ -64,9 +63,8 @@ function importPage(files: File[]): Page {
         const pdf = await readPdf(bytes);
         const text = pdf.pages.join('\n\n');
         if (text.replace(/\s/g, '').length < 40) { it.state = 'empty'; refresh(); continue; }
-        const parsed = parseDocument(text, today());
-        const r = await store.addDocument(parsed, text, { name: files[i].name, pages: pdf.pageCount, bytes });
-        Object.assign(it, { state: 'ok', contractId: r.contract.id, newContract: r.newContract, replaced: !!r.replaces });
+        const rs = await store.addText(text, { name: files[i].name, pages: pdf.pageCount, bytes });
+        Object.assign(it, { state: 'ok', contractIds: rs.map((r) => r.contract.id), newContract: rs.some((r) => r.newContract), replaced: rs.every((r) => !!r.replaces) });
       } catch (e) {
         it.state = 'error'; it.error = message(e);
       }
@@ -80,20 +78,22 @@ function importPage(files: File[]): Page {
       const done = items.every((i) => i.state !== 'wait');
       return h('div', { class: 'page stack' },
         h('section', { class: 'group' }, h('div', { class: 'group-body' }, ...items.map((it) => {
-          const c = store.contract(it.contractId);
+          const cs = (it.contractIds ?? []).map((id) => store.contract(id)).filter((c): c is Contract => !!c);
+          const c = cs[0];
           return h('div', { class: 'nav-row top' },
             it.state === 'wait' ? h('span', { class: 'spinner' }) : icon(it.state === 'ok' ? 'checkCircle' : 'alert', `icon ${it.state === 'ok' ? 'green' : 'orange'}`),
             h('div', { class: 'grow' }, h('div', { class: 'row-title clamp' }, it.name),
               h('div', { class: 'caption' },
                 it.state === 'wait' ? 'wird gelesen …'
+                : it.state === 'ok' && cs.length > 1 ? `Vertragsübersicht: ${cs.length} Verträge übernommen – ${cs.map(contractTitle).join(', ')}`
                 : it.state === 'ok' && c ? `${it.replaced ? 'Aktualisiert' : 'Neu'}: ${contractTitle(c)}${it.newContract ? ' (neuer Vertrag)' : ''}`
                 : it.state === 'empty' ? 'Kein Text im PDF (eingescannt?). Tipp: Text mit Live Text kopieren und unter „Text einfügen“ übernehmen.'
                 : it.error ?? '')));
         }))),
         done ? h('button', { class: 'primary', onclick: () => {
-          const first = items.find((i) => i.contractId);
+          const ids = items.flatMap((i) => i.contractIds ?? []);
           back();
-          if (first?.contractId && items.filter((i) => i.contractId).length === 1) navigate(contractPage(first.contractId));
+          if (ids.length === 1) navigate(contractPage(ids[0]));
         } }, 'Fertig') : null,
         h('p', { class: 'caption pad' }, 'Die PDFs werden nur auf diesem iPhone gelesen und verschlüsselt gespeichert.'));
     },
@@ -114,15 +114,16 @@ export function pastePage(): Page {
           h('ol', { class: 'small' },
             h('li', null, 'Brief mit der Kamera oder in „Fotos“ öffnen.'),
             h('li', null, 'Auf das Live-Text-Symbol tippen, „Alle auswählen“ → „Kopieren“.'),
-            h('li', null, 'Hier einfügen und „Auswerten“ tippen.'))),
+            h('li', null, 'Hier einfügen und „Auswerten“ tippen. Mehrere Seiten: nacheinander kopieren und untereinander einfügen.')),
+          h('p', { class: 'caption' }, 'Eine Vertragsübersicht mit mehreren Verträgen wird automatisch auf die einzelnen Verträge aufgeteilt.')),
         field('Text', area),
         error ? banner('warn', 'alert', h('p', { class: 'sub' }, error)) : null,
         h('button', { class: 'primary', onclick: async () => {
           if (text.trim().length < 40) { error = 'Bitte den vollständigen Text des Schreibens einfügen.'; refresh(); return; }
-          const parsed = parseDocument(text, today());
-          const r = await store.addDocument(parsed, text, {});
+          const rs = await store.addText(text, {});
           back();
-          navigate(contractPage(r.contract.id));
+          if (rs.length === 1) navigate(contractPage(rs[0].contract.id));
+          else alert(`Vertragsübersicht: ${rs.length} Verträge übernommen bzw. ergänzt.`);
         } }, 'Auswerten'));
     },
   };

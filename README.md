@@ -19,6 +19,9 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
    Beitragspositionen (Netto/VSt/Brutto), Abbuchung, Beitragsanpassung in % und den beruflichen (steuerlich absetzbaren) Anteil.
 2. **Vertrag zuordnen** (`src/core/ingest.ts`): über die Versicherungsnummer. Neue Rechnungen aktualisieren den Vertrag; dieselbe
    Rechnung zweimal hochgeladen ersetzt die alte.
+   **Vertragsübersichten** mit mehreren Verträgen (`src/core/overview.ts`) werden auf die einzelnen Verträge aufgeteilt: Nummer, Beginn,
+   Stufe, Bausteine, Tarifart, Versicherungs- bzw. Deckungssumme, Fahrrad-Höchstbetrag und Jahresbeitrag. Das klappt auch mit Text,
+   der per Live Text aus einem Foto kopiert wurde (Bezeichnungen und Werte stehen dann nicht in derselben Zeile).
 3. **Bedingungen** (`src/core/catalog/`): Für erkannte Produkte sind die Leistungen in Alltagssprache hinterlegt – zusammengefasst
    aus den Bedingungen, die die Versicherer im Internet veröffentlichen. Die Quellen stehen in der App auf jeder Vertragsseite.
    Für Produkte ohne hinterlegte Bedingungen zeigt die App, was in der Sparte üblich ist, und einen Link zur Suche nach den Bedingungen.

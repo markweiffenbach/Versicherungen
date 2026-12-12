@@ -3,7 +3,7 @@
 // Arbeitet nur mit Mustern – ohne Server, ohne KI-Dienst. Was nicht sicher erkannt wird, bleibt leer und kann in der App
 // ergänzt werden.
 import { ISODate, daysBetween, parseDateDE } from './dates';
-import type { DocKind, LineId, Position } from './model';
+import type { DocKind, Fact, LineId, Position } from './model';
 
 export interface ParsedDocument {
   number?: string;
@@ -31,6 +31,10 @@ export interface ParsedDocument {
   workShareAmount?: number;
   deductible?: number;
   variant?: string;
+  /** Versicherungsbeginn (z. B. aus einer Vertragsübersicht). */
+  startDate?: ISODate;
+  /** Vertragsangaben wie Versicherungssumme oder Fahrrad-Höchstbetrag. */
+  facts?: Fact[];
   /** Wie sicher die wichtigsten Angaben erkannt wurden (für den Hinweis „bitte prüfen“). */
   missing: string[];
 }

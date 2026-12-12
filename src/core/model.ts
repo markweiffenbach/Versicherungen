@@ -32,14 +32,19 @@ export interface Contract extends Rec {
   startDate?: ISODate;
   /** Jahresgebühr bzw. -beitrag ohne Rechnung (z. B. Kreditkarte) – Rechnungen haben Vorrang. */
   fee?: number;
+  /** Vertragsangaben aus der neuesten Vertragsübersicht bzw. dem Versicherungsschein. */
+  facts?: Fact[];
   /** Eigener Name, z. B. „Rechtsschutz Familie“. */
   label?: string;
   note?: string;
 }
 
+/** Angabe aus dem Vertrag, z. B. „Versicherungssumme: 92.000 €“ oder „Fahrraddiebstahl: bis 7.400 €“. */
+export interface Fact { label: string; value: string }
+
 export interface Position { name: string; net?: number; tax?: number; gross?: number }
 
-export type DocKind = 'rechnung' | 'police' | 'nachtrag' | 'anpassung' | 'kuendigung' | 'sonstiges';
+export type DocKind = 'rechnung' | 'police' | 'nachtrag' | 'anpassung' | 'kuendigung' | 'uebersicht' | 'sonstiges';
 
 /** Ein hochgeladenes Dokument mit den daraus gelesenen Angaben. */
 export interface InsDocument extends Rec {
@@ -105,5 +110,6 @@ export const KIND_LABEL: Record<DocKind, string> = {
   nachtrag: 'Nachtrag',
   anpassung: 'Beitragsanpassung',
   kuendigung: 'Kündigung/Bestätigung',
+  uebersicht: 'Vertragsübersicht',
   sonstiges: 'Schreiben',
 };

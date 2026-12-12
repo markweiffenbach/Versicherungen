@@ -24,6 +24,7 @@ export function ingest(data: InsuranceData, p: ParsedDocument, text: string, fil
       id: uid(), updatedAt: now, number: p.number ?? 'ohne Nummer', line: product?.line ?? p.line,
       product: p.product, insurer: p.insurer, agency: p.agency, advisor: p.advisor, holder: p.holder,
       catalogId: product?.id, variant: p.variant ? variantId(product?.variants ?? [], p.variant) : undefined, deductible: p.deductible,
+      startDate: p.startDate, facts: p.facts?.length ? p.facts : undefined,
     };
   } else {
     // Fehlende Angaben ergänzen, eigene Einstellungen (Tarif, Selbstbeteiligung, Name) bleiben
@@ -34,6 +35,9 @@ export function ingest(data: InsuranceData, p: ParsedDocument, text: string, fil
       catalogId: contract.catalogId ?? product?.id, line: contract.line === 'sonstige' ? (product?.line ?? p.line) : contract.line,
       variant: contract.variant ?? (p.variant ? variantId(product?.variants ?? [], p.variant) : undefined),
       deductible: contract.deductible ?? p.deductible,
+      startDate: contract.startDate ?? p.startDate,
+      // Angaben aus einer neueren Übersicht ersetzen ältere
+      facts: p.facts?.length && !(alive(data.documents).some((d) => d.contractId === contract!.id && d.kind === 'uebersicht' && (d.date ?? '') > (p.date ?? ''))) ? p.facts : contract.facts,
     };
   }
   const existing = alive(data.documents).find((d) => d.contractId === contract!.id
@@ -48,8 +52,10 @@ export function ingest(data: InsuranceData, p: ParsedDocument, text: string, fil
 }
 
 function variantId(variants: { id: string; name: string }[], found: string): string | undefined {
-  const f = found.toLowerCase().replace(/[^a-z]/g, '');
-  return variants.find((v) => v.name.toLowerCase().replace(/[^a-z]/g, '') === f)?.id;
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
+  const f = norm(found);
+  // „Optimal“ passt zu „Optimal-Schutz“, „Sorglos Plus“ zu „SorglosPlus“
+  return (variants.find((v) => norm(v.name) === f || v.id === f) ?? variants.find((v) => norm(v.name) === f + 'schutz'))?.id;
 }
 
 /**

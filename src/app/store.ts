@@ -5,7 +5,8 @@ import { todayISO } from '../core/dates';
 import { ingest, IngestResult, relinkCatalog } from '../core/ingest';
 import { mergeData, MergeStats } from '../core/merge';
 import { COLLECTIONS, Collection, Contract, InsDocument, InsuranceData, Rec, alive, emptyData, isInsuranceData, uid } from '../core/model';
-import type { ParsedDocument } from '../core/parse';
+import { type ParsedDocument, parseDocument } from '../core/parse';
+import { isContractOverview, parseContractOverview } from '../core/overview';
 import { Vault } from './vault';
 
 type Listener = () => void;
@@ -68,6 +69,26 @@ export class InsuranceStore {
     await this.persist();
     this.emit();
     return r;
+  }
+
+  /**
+   * Liest einen Text ein: Eine Vertragsübersicht wird in ihre Verträge zerlegt (je Vertrag ein Dokument),
+   * alles andere ist ein Dokument für einen Vertrag. Das Original-PDF wird einmal gespeichert.
+   */
+  async addText(text: string, file: { name?: string; pages?: number; bytes?: Uint8Array }): Promise<IngestResult[]> {
+    if (!this.data) throw new Error('gesperrt');
+    const parts = isContractOverview(text) ? parseContractOverview(text, todayISO()) : [{ doc: parseDocument(text, todayISO()), text }];
+    const results: IngestResult[] = [];
+    for (const [i, part] of parts.entries()) {
+      const r = ingest(this.data, part.doc, part.text, { name: file.name, pages: file.pages, hasFile: i === 0 && !!file.bytes });
+      this.put('contracts', r.contract);
+      this.put('documents', r.document);
+      if (i === 0 && file.bytes) await this.vault.put('file:' + r.document.id, file.bytes);
+      results.push(r);
+    }
+    await this.persist();
+    this.emit();
+    return results;
   }
 
   /** Vertrag ohne Dokument anlegen, z. B. eine Kreditkarte mit Versicherungspaket. */

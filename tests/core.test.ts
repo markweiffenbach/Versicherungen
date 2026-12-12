@@ -1,6 +1,6 @@
 // Tests des Rechenkerns – ausschließlich mit erfundenen Daten (Max Mustermann, ausgedachte Nummern).
 import assert from 'node:assert/strict';
-import { PRODUCTS, TOPICS, activeModules, benefitCovered, coverageByTopic, matchProduct, resolve, searchSituations, situationVerdict } from '../src/core/catalog';
+import { PRODUCTS, TOPICS, activeModules, benefitCovered, coverageByTopic, limitFor, matchProduct, resolve, searchSituations, situationVerdict } from '../src/core/catalog';
 import { amexPlatinum as amex } from '../src/core/catalog/amex-platinum';
 import { mlpPlatinum as mlp } from '../src/core/catalog/mlp-platinum';
 import { domcuraKsHaftpflicht as phv } from '../src/core/catalog/domcura-ks-haftpflicht';
@@ -13,6 +13,7 @@ import { mergeData } from '../src/core/merge';
 import { emptyData } from '../src/core/model';
 import { annualGross, detectLine, parseDocument, parseMoney } from '../src/core/parse';
 import { layoutLines } from '../src/core/pdftext';
+import { isContractOverview, parseContractOverview } from '../src/core/overview';
 
 const tests: [string, () => void | Promise<void>][] = [];
 const test = (name: string, fn: () => void | Promise<void>) => tests.push([name, fn]);
@@ -248,6 +249,154 @@ test('Kreditkarten und „Doppelt abgesichert“', () => {
   assert.equal(cov.find((t) => t.topic.id === 'mietwagen-kasko')!.contracts, 2);
   assert.ok(searchSituations(amex, 'Koffer').length > 0);
   assert.ok(searchSituations(mlp, 'Koffer verspätet').length > 0);
+});
+
+// Erfundene Vertragsübersicht – einmal als Text aus dem PDF (Bezeichnung und Wert in einer Zeile) …
+const UEBERSICHT = `DOMCURA AG • Postfach 1234 • 24000 Kiel
+Herrn
+Max Mustermann
+Musterweg 1
+12345 Musterstadt
+Kiel, den 30.09.2026
+Vertragsübersicht       DOMCURA KomplettSchutz
+MLP-Kundennummer        1111111
+Stand                   30.09.2026
+Versicherungsnehmer     Max Mustermann, geb. 01.01.1980
+Privathaftpflichtversicherung
+Versicherungsnummer     KS-02-1111111
+Versicherungsbeginn     01.03.2020, 0:00 Uhr
+Zahlweise               Lastschrift, jährlich
+Deckungssummen          50.000.000 €   pauschal für Personen- Sach-, Vermögens- und
+                        Mietsachschäden
+                        maximal 15.000.000 EUR je geschädigte Person
+Versicherungsumfang     Optimal
+Tarifart                Partnertarif
+Selbstbeteiligung       ohne
+Bündelrabatt 1          10%
+Jahresbruttoprämie*     70,00 €
+Bruttoprämie gem.
+Zahlweise*              70,00 €
+Hausratversicherung
+Versicherungsnummer     KS-03-2222222
+Versicherungsbeginn     15.06.2024, 0:00 Uhr
+Zahlweise               Lastschrift, jährlich
+Risikoanschrift         D;12345 Musterstadt;Musterweg 1
+Wohnfläche              100 qm
+Versicherungssumme      65.000,00 €
+Versicherungsumfang     Optimal
+                        Elementarschäden
+                        Fahrraddiebstahl (insgesamt) bis 5.000,00 €
+Tarifart                Öffentlicher Dienst
+Selbstbeteiligung       ohne
+Jahresbruttoprämie*     150,00 €
+Bruttoprämie gem.
+Zahlweise*              150,00 €
+Rechtsschutzversicherung
+Versicherungsnummer     1234567-8-0000
+Versicherungsbeginn     01.01.2010, 0:00 Uhr
+Zahlweise               Lastschrift, jährlich
+Versicherungsumfang     Familien- und Verkehrs-RS
+                        Wohnungs- und Grundstücks-RS Inland
+Tarifart                Familientarif
+Jahresbruttoprämie*     300,00 €
+Bruttoprämie gem.
+Zahlweise*              300,00 €
+Jahresbrutto gesamt:    520,00 €
+DOMCURA KomplettSchutz Haftpflichtversicherung
+Versicherungsnummer     KS-02-1111111
+Änderungsgrund          Änderung Rabatt`;
+
+// … und wie Live Text ein Foto oft liefert: erst die Bezeichnungen, dann die Werte
+const UEBERSICHT_FOTO = `Vertragsübersicht
+DOMCURA KomplettSchutz
+MLP-Kundennummer
+Stand
+1111111
+30.09.2026
+Hausratversicherung ★★★★★
+Versicherungsnummer
+Versicherungsbeginn
+Zahlweise
+Risikoanschrift
+Wohnfläche
+Versicherungssumme
+Versicherungsumfang
+KS-03-2222222
+15.06.2024, 0:00 Uhr
+Lastschrift, jährlich
+D;12345 Musterstadt;Musterweg 1
+100 qm
+65.000,00 €
+Optimal
+Elementarschäden
+Fahrraddiebstahl (insgesamt) bis 5.000,00 €
+Tarifart
+Selbstbeteiligung
+Bündelrabatt 1
+Öffentlicher Dienst
+ohne
+10%
+Jahresbruttoprämie*
+Bruttoprämie gem.
+Zahlweise*
+150,00 €
+150,00 €
+Jahresbrutto gesamt:
+150,00 €`;
+
+test('Vertragsübersicht mit mehreren Verträgen', () => {
+  assert.ok(isContractOverview(UEBERSICHT));
+  assert.ok(!isContractOverview(RECHNUNG));
+  const parts = parseContractOverview(UEBERSICHT, TODAY);
+  assert.deepEqual(parts.map((x) => x.doc.number), ['KS-02-1111111', 'KS-03-2222222', '1234567-8-0000']);
+  const [phvP, hrP, rsP] = parts.map((x) => x.doc);
+  assert.equal(phvP.kind, 'uebersicht');
+  assert.equal(phvP.date, '2026-09-30');
+  assert.equal(phvP.startDate, '2020-03-01');
+  assert.equal(phvP.gross, 70);
+  assert.equal(phvP.deductible, 0);
+  assert.equal(phvP.holder, 'Max Mustermann');
+  assert.match(phvP.facts!.find((f) => f.label === 'Deckungssumme')!.value, /50 Mio\. € pauschal, höchstens 15 Mio\. €/);
+  assert.equal(hrP.gross, 150);
+  assert.deepEqual(hrP.facts!.map((f) => f.label + ': ' + f.value), ['Versicherungssumme: 65.000 €', 'Wohnfläche: 100 m²', 'Fahrraddiebstahl: bis 5.000 € insgesamt', 'Tarifart: Öffentlicher Dienst']);
+  assert.equal(rsP.gross, 300);
+
+  // Bestehender Rechtsschutz-Vertrag (gleiche Nummer) wird ergänzt, zwei Verträge kommen neu dazu
+  const data = emptyData();
+  const rs = ingest(data, parseDocument(RECHNUNG, TODAY), RECHNUNG, { hasFile: false }, 1);
+  data.contracts.push(rs.contract); data.documents.push(rs.document);
+  const results = parts.map((x) => {
+    const r = ingest(data, x.doc, x.text, { hasFile: false }, 2);
+    const i = data.contracts.findIndex((c) => c.id === r.contract.id);
+    if (i >= 0) data.contracts[i] = r.contract; else data.contracts.push(r.contract);
+    data.documents.push(r.document);
+    return r;
+  });
+  assert.deepEqual(results.map((r) => r.newContract), [true, true, false]);
+  assert.deepEqual(results.map((r) => r.contract.catalogId), ['domcura-ks-haftpflicht', 'domcura-ks-hausrat', 'domcura-ks-rechtsschutz']);
+  assert.equal(results[0].contract.variant, 'optimal');
+  assert.equal(results[1].contract.variant, 'optimal');
+  assert.equal(results[2].contract.startDate, '2010-01-01');
+  // Hausrat-Bausteine aus dem Umfang: Elementar und Fahrrad ja, Glas und Unbenannte Gefahren nein
+  const mods = activeModules(hr, [results[1].document]);
+  assert.deepEqual(mods.sort(), ['elementar', 'fahrrad', 'hr']);
+  // Fahrrad-Höchstbetrag aus dem eigenen Vertrag
+  const bike = hr.benefits.find((b) => b.id === 'fahrrad')!;
+  assert.equal(limitFor(results[1].contract, hr, bike)?.text, 'bis 5.000 € insgesamt');
+  // Der Jahresbeitrag des Rechtsschutzes bleibt der aus der neueren Rechnung
+  assert.equal(results[2].contract.number, '1234567-8-0000');
+});
+
+test('Vertragsübersicht aus Live Text (Spalten nacheinander)', () => {
+  assert.ok(isContractOverview(UEBERSICHT_FOTO));
+  const [p] = parseContractOverview(UEBERSICHT_FOTO, TODAY).map((x) => x.doc);
+  assert.equal(p.number, 'KS-03-2222222');
+  assert.equal(p.date, '2026-09-30');
+  assert.equal(p.startDate, '2024-06-15');
+  assert.equal(p.gross, 150);
+  assert.equal(p.variant, 'Optimal');
+  assert.deepEqual(p.facts!.map((f) => f.label), ['Versicherungssumme', 'Wohnfläche', 'Fahrraddiebstahl', 'Tarifart']);
+  assert.deepEqual(activeModules(hr, [{ positions: p.positions } as never]).sort(), ['elementar', 'fahrrad', 'hr']);
 });
 
 test('Austausch verschlüsselt und zusammenführen', async () => {

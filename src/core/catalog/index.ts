@@ -74,6 +74,12 @@ export const searchSituations = (p: Product, query: string): Situation[] => rank
 
 export function contractProduct(c: Contract): Product | undefined { return productById(c.catalogId); }
 
+/** Höchstbetrag einer Leistung für diesen Vertrag – eine Angabe aus dem eigenen Vertrag geht der allgemeinen vor. */
+export function limitFor(c: Contract, p: Product, b: Benefit): ResolvedValue | undefined {
+  const f = b.fact ? c.facts?.find((x) => x.label === b.fact) : undefined;
+  return f ? { text: f.value, differs: false } : resolve(p, b.limit, c.variant);
+}
+
 export interface CoverageEntry { contract: Contract; product: Product; benefit: Benefit; verdict: Verdict; limit?: string }
 export interface TopicCoverage { topic: Topic; entries: CoverageEntry[]; contracts: number }
 
@@ -93,7 +99,7 @@ export function coverageByTopic(contracts: Contract[], docsOf: (id: string) => I
         if (!b.topics?.includes(topic.id)) continue;
         const verdict = benefitCovered(p, b, c.variant, modules);
         if (verdict === 'nein') continue;
-        entries.push({ contract: c, product: p, benefit: b, verdict, limit: resolve(p, b.limit, c.variant)?.text });
+        entries.push({ contract: c, product: p, benefit: b, verdict, limit: limitFor(c, p, b)?.text });
       }
     }
     return { topic, entries, contracts: new Set(entries.map((e) => e.contract.id)).size };
