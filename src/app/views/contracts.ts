@@ -14,6 +14,7 @@ import {
 import { annualOf, contractSub, contractTitle, deadlineRow, deadlinesOf, lineIcon, premiumText, uploadDocuments } from './common';
 import { checkPage } from './check';
 import { addMenu, documentPage } from './documents';
+import { claimPage } from './tools';
 import { overlaps, overlapsPage } from './overlaps';
 
 export const contractsPage = (): Page => ({
@@ -58,6 +59,7 @@ export function contractPage(id: string): Page {
         ...deadlines.filter((d) => d.urgent).map((d) => banner('bad', 'alert', h('div', { class: 'headline small' }, d.title + ` – bis ${d.approx ? 'ca. ' : ''}${formatDE(d.date)}`), h('p', { class: 'sub' }, d.text))),
         p ? variantCard(c, p) : null,
         p ? h('button', { class: 'secondary', onclick: () => navigate(checkPage(c.id)) }, icon('help'), ' Bin ich versichert? – Situation suchen') : null,
+        h('button', { class: 'secondary', onclick: () => navigate(claimPage({ kind: 'contract', contractId: c.id })) }, icon('alert'), ' Schaden melden'),
         p ? factsSection(p, c) : null,
         p ? benefitsSections(c, p, modules) : genericSection(c),
         deadlines.length ? section('Fristen und Termine', ...deadlines.map((d) => deadlineRow(d))) : null,

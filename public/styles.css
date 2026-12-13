@@ -383,3 +383,6 @@ details.more > *:not(summary) { border-bottom: 0.5px solid var(--separator); }
 .pdf-page { width: 100%; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.15); background: #fff; }
 a.link-button { text-decoration: none; }
 .tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two-col .field { min-width: 0; }
+.kv-line strong { white-space: nowrap; }

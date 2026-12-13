@@ -57,6 +57,16 @@ Die App lädt selbst nichts aus dem Internet – neue oder geänderte Bedingunge
 
 Die App ersetzt keine Rechts- oder Versicherungsberatung. Maßgeblich sind allein Versicherungsschein und Bedingungen.
 
+## Werkzeuge (Übersicht → Werkzeuge)
+
+| Werkzeug | Was es tut |
+|---|---|
+| **Reise-Check** (`src/core/trip.ts`) | Ziel, Daten, Reiseart und Zahlungsart eingeben → je Thema (Krankheit, Storno, Gepäck, Mietwagen …), welcher Vertrag greift und warum nicht (z. B. „nicht mit der Amex bezahlt“, „MLP nur die ersten 42 Tage“), dazu eine Checkliste vor der Reise |
+| **Schadenfall-Assistent** (`src/core/claim.ts`) | Wo zuerst melden (vorrangige vor nachrangigen Versicherungen), Meldefrist, Sofortmaßnahmen aus den Bedingungen, Unterlagen-Checkliste und ein Mail-Entwurf an den Versicherer (öffnet sich in Mail, die App verschickt nichts) |
+| **Fristen in den Kalender** (`src/core/ics.ts`) | Kündigungsfristen, Sonderkündigung und Abbuchungen als Kalenderdatei (.ics) mit Erinnerungen – auf dem Gerät erzeugt, kein Abo |
+| **Lücken-Check** (`src/core/gaps.ts`) | Fehlende Sparten je nach Lebenslage, nicht abgeschlossene Bausteine, Leistungen erst in höheren Stufen, Deckungs- und Versicherungssumme (Faustregel 650 € je m²) |
+| **Steuer-Übersicht** (`src/core/tax.ts`) | Beiträge eines Jahres je Versicherungsnehmer: Werbungskosten (beruflicher Rechtsschutz-Anteil, halbe Unfallversicherung), sonstige Vorsorgeaufwendungen, nicht absetzbar – als Text teilbar |
+
 ## Datenschutz – wie bei Renten- und Gesundheits-App
 
 > Dieses Repository enthält **keine** persönlichen Daten, nur Programmcode. Die Testdaten sind frei erfunden;

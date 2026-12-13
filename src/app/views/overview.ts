@@ -10,6 +10,7 @@ import { exchangePage } from './data';
 import { addMenu } from './documents';
 import { manualPage } from './manual';
 import { overlaps, overlapsPage } from './overlaps';
+import { toolsSection } from './tools';
 
 export const overviewPage = (): Page => ({
   id: 'overview', title: 'Versicherungen', large: true,
@@ -33,6 +34,7 @@ export const overviewPage = (): Page => ({
       all.length ? section('Fristen und Termine', ...all.slice(0, 6).map(({ d, c }) => deadlineRow(d, c, () => navigate(contractPage(c.id))))) : null,
       section('Verträge', ...contracts.map(contractRow)),
       doubleButton(),
+      toolsSection(),
       h('button', { class: 'secondary', onclick: () => switchTab('check') }, icon('help'), ' Bin ich versichert? – Situation suchen'),
       h('p', { class: 'caption pad' }, 'Neue Beitragsrechnungen oder Versicherungsscheine einfach als PDF hinzufügen – die App ordnet sie über die Versicherungsnummer dem Vertrag zu und aktualisiert Beiträge und Fristen.'));
   },

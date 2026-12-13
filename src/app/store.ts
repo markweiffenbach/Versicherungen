@@ -7,12 +7,14 @@ import { mergeData, MergeStats } from '../core/merge';
 import { COLLECTIONS, Collection, Contract, InsDocument, InsuranceData, Rec, alive, emptyData, isInsuranceData, uid } from '../core/model';
 import { type ParsedDocument, parseDocument } from '../core/parse';
 import { readTableFile } from '../core/table';
+import type { Profile } from '../core/gaps';
+import type { Trip } from '../core/trip';
 import { type TableImportResult, importTable } from '../core/tableimport';
 import { isContractOverview, parseContractOverview } from '../core/overview';
 import { Vault } from './vault';
 
 type Listener = () => void;
-interface Prefs { exchangePassword?: string; lastExchange?: number }
+interface Prefs { exchangePassword?: string; lastExchange?: number; profile?: Profile; trip?: Trip }
 
 export class InsuranceStore {
   readonly vault = new Vault();
@@ -184,6 +186,7 @@ export class InsuranceStore {
     return stats;
   }
 
+  async setPrefs(patch: Partial<Prefs>) { Object.assign(this.prefs, patch); await this.persist(); }
   async rememberExchangePassword(pw: string | undefined) { this.prefs.exchangePassword = pw; await this.persist(); }
 
   async wipe() {

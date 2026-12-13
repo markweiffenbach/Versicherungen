@@ -16,6 +16,11 @@ import { layoutLines } from '../src/core/pdftext';
 import { isContractOverview, parseContractOverview } from '../src/core/overview';
 import { parseCsv, readTableFile } from '../src/core/table';
 import { amount, importTable } from '../src/core/tableimport';
+import { tripCheck } from '../src/core/trip';
+import { claimMail, claimPlan } from '../src/core/claim';
+import { buildIcs } from '../src/core/ics';
+import { findGaps } from '../src/core/gaps';
+import { taxSummary } from '../src/core/tax';
 
 const tests: [string, () => void | Promise<void>][] = [];
 const test = (name: string, fn: () => void | Promise<void>) => tests.push([name, fn]);
@@ -579,6 +584,88 @@ test('Tabelle übernehmen (Excel und CSV)', async () => {
   const r2 = importTable(emptyData(), t2, TODAY);
   assert.equal(r2.created[0].catalogId, mlp.id);
   assert.equal(r2.created[0].fee, 0);
+});
+
+test('Werkzeuge: Reise-Check, Schadenfall, Kalender, Lücken, Steuer', () => {
+  const data = emptyData();
+  const r0 = ingest(data, parseDocument(RECHNUNG, TODAY), RECHNUNG, { hasFile: false });
+  data.contracts.push(r0.contract); data.documents.push(r0.document);
+  const csv = [
+    'Sparte;Produkt;Verwaltet von;Versicherungsnummer;Versicherungsnehmer;Stufe;Bausteine im Vertrag;Ablauf;Jahresbeitrag;Versicherungssumme;Wohnfläche;Fahrrad bis',
+    'Privathaftpflicht;DOMCURA KomplettSchutz Privathaftpflicht;DOMCURA AG;KS-02-0000001;Max Mustermann;Optimal;;;60;50 Mio. €;;',
+    'Hausrat;DOMCURA KomplettSchutz Hausrat;DOMCURA AG;KS-03-0000002;Max Mustermann;Optimal;Weitere Elementargefahren, Fahrraddiebstahl;24.05.2027;150;80000;100;3000',
+    'Kreditkarte;American Express Platinum Card;American Express;;;;;;720;;;',
+    'Kreditkarte;MLP Mastercard Platinum;MLP;;;;;;0;;;',
+    'Unfall;Muster Unfallversicherung;;UV-1;Max Mustermann;;;;120;;;',
+  ].join('\n');
+  const r = importTable(data, parseCsv(csv), TODAY);
+  data.contracts.push(...r.created); data.documents.push(...r.documents);
+  const docsOf = (id: string) => data.documents.filter((d) => d.contractId === id);
+  const cs = data.contracts;
+
+  // Reise-Check
+  const long = tripCheck(cs, docsOf, { region: 'europa', from: '2027-03-01', to: '2027-04-19', flight: true, cruise: true, ownCar: false, rentalCar: true, paidWith: 'andere', rentalPaidWith: 'andere' });
+  assert.equal(long.days, 50);
+  const kr = long.topics.find((t) => t.topic.id === 'auslandskranken')!;
+  assert.equal(kr.status, 'bedingt');
+  assert.ok(kr.entries.some((e) => e.entry.product.id === 'amex-platinum' && !e.applies));
+  assert.ok(long.tips.some((t) => t.includes('42 Tage')));
+  assert.ok(long.tips.some((t) => t.includes('nicht mit der Amex bezahlt')));
+  assert.ok(long.topics.find((t) => t.topic.id === 'mietwagen-kasko')!.entries.some((e) => e.applies && e.entry.product.id === 'mlp-platinum'));
+  assert.ok(long.extra.some((e) => e.contract.line === 'unfall'));
+  const short = tripCheck(cs, docsOf, { region: 'welt', from: '2027-03-01', to: '2027-03-10', flight: true, cruise: false, ownCar: false, rentalCar: false, paidWith: 'amex', rentalPaidWith: 'amex' });
+  assert.equal(short.topics.find((t) => t.topic.id === 'auslandskranken')!.status, 'ok');
+  assert.ok(!short.topics.some((t) => t.topic.id.startsWith('mietwagen')));
+
+  // Schadenfall: Gepäck – Amex zahlt nachrangig, also zuletzt
+  const plan = claimPlan({ kind: 'topic', topicId: 'gepaeck' }, cs, docsOf)!;
+  assert.ok(plan.targets.length >= 3);
+  assert.equal(plan.targets[plan.targets.length - 1].product?.id, 'amex-platinum');
+  assert.equal(plan.targets[0].product?.id, 'mlp-platinum');
+  assert.match(plan.targets[1].note ?? '', /Einbruch/);
+  assert.ok(plan.documents.some((d) => d.includes('PIR')));
+  const hr = cs.find((c) => c.number === 'KS-03-0000002')!;
+  const p2 = claimPlan({ kind: 'contract', contractId: hr.id }, cs, docsOf)!;
+  assert.match(p2.targets[0].deadline, /Polizei/);
+  const mail = claimMail(p2.targets[0], { date: '2026-12-01', place: 'Musterstadt', what: 'Fahrrad aus dem Keller gestohlen.', amount: '900 €' }, p2.documents);
+  assert.equal(mail.to, 'schaden@domcura.de');
+  assert.match(mail.subject, /KS-03-0000002.*01\.12\.2026/);
+  assert.match(mail.body, /Max Mustermann/);
+  assert.ok(mail.href.startsWith('mailto:schaden%40domcura.de?subject='));
+  const uv = cs.find((c) => c.number === 'UV-1')!;
+  assert.match(claimPlan({ kind: 'contract', contractId: uv.id }, cs, docsOf)!.targets[0].deadline, /15 Monaten/);
+
+  // Kalender
+  const ics = buildIcs([{ uid: 'a@b', date: '2027-02-23', title: 'Kündigungsfrist: Hausrat, mit Komma; und Semikolon', description: 'Zeile 1\nZeile 2 ' + 'x'.repeat(120), remindDays: [28, 7, 0] }], new Date('2026-12-13T10:00:00Z'));
+  assert.match(ics, /DTSTART;VALUE=DATE:20270223\r\nDTEND;VALUE=DATE:20270224/);
+  assert.match(ics, /TRIGGER:-P27DT15H/);
+  assert.match(ics, /TRIGGER:-P6DT15H/);
+  assert.match(ics, /TRIGGER:PT9H/);
+  assert.ok(ics.replace(/\r\n /g, '').includes('SUMMARY:Kündigungsfrist: Hausrat\\, mit Komma\\; und Semikolon'));
+  assert.ok(ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75));
+
+  // Lücken
+  const gaps = findGaps(cs, docsOf, { animal: 'hund', working: true, home: 'miete', travel: true });
+  const t = (re: RegExp) => gaps.find((g) => re.test(g.title));
+  assert.equal(t(/Tierhalter/)?.level, 'wichtig');
+  assert.equal(t(/Berufsunfähigkeit/)?.level, 'wichtig');
+  assert.equal(t(/Glasversicherung nicht im Vertrag/)?.level, 'pruefen');
+  assert.ok(t(/Unbenannte Gefahren nicht im Vertrag/));
+  assert.equal(t(/Versicherungssumme 80\.000/)?.level, 'ok');
+  assert.equal(t(/Deckungssumme 50\.000\.000/)?.level, 'ok');
+  assert.ok(!t(/Keine Privathaftpflicht/));
+  assert.ok(t(/42 Tage/));
+
+  // Steuer
+  const sums = taxSummary(cs, docsOf, 2027);
+  const max = sums.find((s) => s.holder === 'Max Mustermann')!;
+  assert.equal(max.rows.find((x) => x.contract.line === 'haftpflicht')!.vorsorge, 60);
+  assert.equal(max.rows.find((x) => x.contract.line === 'unfall')!.werbungskosten, 60);
+  const rs = sums.flatMap((s) => s.rows).find((x) => x.contract.line === 'rechtsschutz')!;
+  assert.equal(rs.estimated, false);
+  assert.equal(rs.paid, 178.5);
+  assert.equal(rs.werbungskosten, 45.52);
+  assert.equal(sums.flatMap((s) => s.rows).find((x) => x.contract.catalogId === 'amex-platinum')!.category, 'nein');
 });
 
 test('Austausch verschlüsselt und zusammenführen', async () => {
