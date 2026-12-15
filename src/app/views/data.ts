@@ -2,9 +2,9 @@
 import { PRODUCTS } from '../../core/catalog';
 import { formatDE, todayISO } from '../../core/dates';
 import { h, icon } from '../dom';
-import { message, store } from '../store';
+import { DEFAULT_BACKUP_DAYS, message, store } from '../store';
 import { VaultError, platformAuthenticatorAvailable } from '../vault';
-import { Page, card, externalLink, externalUI, field, navRow, navigate, pickFiles, refresh, section } from '../ui';
+import { Page, card, externalLink, externalUI, field, navRow, navigate, pickFiles, refresh, section, selectInput } from '../ui';
 
 let onWiped: () => void = () => {};
 export function setOnWiped(fn: () => void) { onWiped = fn; }
@@ -13,10 +13,18 @@ export const dataPage = (): Page => ({
   id: 'data', title: 'Daten', large: true,
   render() {
     const files = store.documents.filter((d) => d.hasFile).length;
+    const days = store.daysSinceBackup();
     return h('div', { class: 'page stack' },
       section('Zwischen den iPhones austauschen',
         navRow([icon('sync', 'icon accent'), h('div', { class: 'grow' }, h('div', { class: 'row-title' }, 'Austausch per AirDrop'),
           h('div', { class: 'caption' }, store.prefs.lastExchange ? `Zuletzt empfangen am ${formatDE(todayISO(new Date(store.prefs.lastExchange)))}` : 'Verschlüsselte Datei senden oder empfangen'))], () => navigate(exchangePage()))),
+      section('Sicherung',
+        navRow([icon('archive', 'icon accent'), h('div', { class: 'grow' }, h('div', { class: 'row-title' }, 'Jetzt sichern'),
+          h('div', { class: `caption ${store.backupDue() ? 'warn-text' : ''}` }, days === null ? 'Noch keine Sicherung erstellt' : `Letzte Sicherung ${days === 0 ? 'heute' : `vor ${days} ${days === 1 ? 'Tag' : 'Tagen'}`} (${formatDE(todayISO(new Date(store.prefs.lastBackup!)))})`))], () => navigate(exchangePage())),
+        h('label', { class: 'field inline' }, h('span', { class: 'field-label grow' }, 'Erinnern nach'),
+          selectInput([{ value: '14', label: '2 Wochen' }, { value: '30', label: '4 Wochen' }, { value: '60', label: '2 Monaten' }, { value: '90', label: '3 Monaten' }, { value: '0', label: 'nie' }],
+            String(store.prefs.backupDays ?? DEFAULT_BACKUP_DAYS), (v) => { void store.setPrefs({ backupDays: Number(v) }); })),
+        h('div', { class: 'row caption' }, 'Eine Sicherung ist die verschlüsselte Austauschdatei: per AirDrop ans andere iPhone senden (dann hat es eine vollständige Kopie) oder über „In Dateien sichern“ ablegen.')),
       securitySection(),
       section('Gespeichert auf diesem iPhone',
         h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Verträge'), h('span', { class: 'row-value' }, String(store.contracts.length))),
@@ -52,7 +60,7 @@ export function exchangePage(): Page {
   let ready: File | undefined;
   const share = async (file: File) => {
     externalUI.since = Date.now();
-    try { await navigator.share({ files: [file], title: 'Versicherungen – Austausch' }); ready = undefined; info = 'Datei gesendet. Auf dem anderen iPhone in der Versicherungs-App unter „Daten → Austausch“ empfangen.'; }
+    try { await navigator.share({ files: [file], title: 'Versicherungen – Austausch' }); ready = undefined; await store.markBackedUp(); info = 'Datei gesendet bzw. gesichert. Auf dem anderen iPhone in der Versicherungs-App unter „Daten → Austausch“ empfangen.'; }
     catch (e) {
       if (e instanceof DOMException && e.name === 'NotAllowedError') { ready = file; info = 'Die Datei ist fertig verschlüsselt. Bitte noch einmal auf „Datei senden“ tippen.'; }
       else if (!(e instanceof DOMException && e.name === 'AbortError')) throw e;
@@ -70,6 +78,7 @@ export function exchangePage(): Page {
         const a = h('a', { href: url, download: name }) as HTMLAnchorElement;
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        await store.markBackedUp();
         info = 'Datei wurde gespeichert.';
       }
     });

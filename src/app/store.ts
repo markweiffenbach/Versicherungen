@@ -14,7 +14,14 @@ import { isContractOverview, parseContractOverview } from '../core/overview';
 import { Vault } from './vault';
 
 type Listener = () => void;
-interface Prefs { exchangePassword?: string; lastExchange?: number; profile?: Profile; trip?: Trip }
+interface Prefs {
+  exchangePassword?: string; lastExchange?: number; profile?: Profile; trip?: Trip;
+  /** Zeitpunkt der letzten Sicherung (gesendete oder gespeicherte Austauschdatei) */
+  lastBackup?: number;
+  /** Erinnerung an die Sicherung nach so vielen Tagen (0 = aus) */
+  backupDays?: number;
+}
+export const DEFAULT_BACKUP_DAYS = 30;
 
 export class InsuranceStore {
   readonly vault = new Vault();
@@ -185,6 +192,25 @@ export class InsuranceStore {
     this.emit();
     return stats;
   }
+
+  // ---------- Sicherung ----------
+
+  get backupDays() { return this.prefs.backupDays ?? DEFAULT_BACKUP_DAYS; }
+
+  /** Tage seit der letzten Sicherung (null = noch nie). */
+  daysSinceBackup(now = Date.now()): number | null {
+    return this.prefs.lastBackup ? Math.floor((now - this.prefs.lastBackup) / 86_400_000) : null;
+  }
+
+  /** Sicherung fällig? Nur wenn überhaupt Daten vorhanden sind und die Erinnerung eingeschaltet ist. */
+  backupDue(now = Date.now()): boolean {
+    if (!this.backupDays || !this.data) return false;
+    if (!this.contracts.length && !this.documents.length) return false;
+    const d = this.daysSinceBackup(now);
+    return d === null || d >= this.backupDays;
+  }
+
+  async markBackedUp() { this.prefs.lastBackup = Date.now(); await this.persist(); this.emit(); }
 
   async setPrefs(patch: Partial<Prefs>) { Object.assign(this.prefs, patch); await this.persist(); }
   async rememberExchangePassword(pw: string | undefined) { this.prefs.exchangePassword = pw; await this.persist(); }

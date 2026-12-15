@@ -386,3 +386,11 @@ a.link-button { text-decoration: none; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .two-col .field { min-width: 0; }
 .kv-line strong { white-space: nowrap; }
+
+/* Hinweis auf eine neue Version */
+.update-toast { z-index: 90; }
+.update-toast button { background: none; border: 0; color: #0a84ff; font: inherit; font-weight: 600; padding: 0 0 0 4px; cursor: pointer; }
+
+/* Erinnerung an die Sicherung */
+.backup-banner { width: 100%; text-align: left; }
+.field.inline .select { width: auto; max-width: 160px; }
