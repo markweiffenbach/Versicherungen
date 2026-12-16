@@ -15,7 +15,8 @@ import { annualGross, detectLine, parseDocument, parseMoney } from '../src/core/
 import { layoutLines } from '../src/core/pdftext';
 import { isContractOverview, parseContractOverview } from '../src/core/overview';
 import { parseCsv, readTableFile } from '../src/core/table';
-import { amount, importTable } from '../src/core/tableimport';
+import { amount, importTable, overwrittenSince } from '../src/core/tableimport';
+import { EXPORT_HEADERS, exportXlsx } from '../src/core/tableexport';
 import { tripCheck } from '../src/core/trip';
 import { claimMail, claimPlan } from '../src/core/claim';
 import { buildIcs } from '../src/core/ics';
@@ -571,10 +572,12 @@ test('Tabelle übernehmen (Excel und CSV)', async () => {
   assert.equal(importTable(emptyData(), [['Sparte', 'Produkt', 'Beitrag je Zahlung', 'Zahlungen im Jahr', 'Wohnfläche'], ['Unfall', 'X', '5.54', '12.0', '139.0']], TODAY).created[0].fee, 66.48);
 
   // Zweimal übernehmen legt nichts doppelt an
+  data.contracts = data.contracts.map((c) => r.updated.find((u) => u.id === c.id) ?? c);
   data.contracts.push(...r.created); data.documents.push(...r.documents);
   const again = importTable(data, table, TODAY, 2);
   assert.equal(again.created.length, 0);
-  assert.equal(again.updated.length, 5);
+  assert.equal(again.updated.length, 0);
+  assert.equal(again.unchanged.length, 5);
   assert.ok(again.documents.every((d) => r.documents.some((x) => x.id === d.id)));
 
   // CSV mit Semikolon und Anführungszeichen (Excel/Numbers in Deutschland)
@@ -584,6 +587,62 @@ test('Tabelle übernehmen (Excel und CSV)', async () => {
   const r2 = importTable(emptyData(), t2, TODAY);
   assert.equal(r2.created[0].catalogId, mlp.id);
   assert.equal(r2.created[0].fee, 0);
+});
+
+test('Excel-Export und erneut übernehmen (Excel als Datenbank)', async () => {
+  const data = emptyData();
+  const r0 = ingest(data, parseDocument(RECHNUNG, TODAY), RECHNUNG, { hasFile: false });
+  data.contracts.push(r0.contract); data.documents.push(r0.document);
+  const first = importTable(data, await readTableFile(await xlsx([HEAD,
+    ['ja', 'Hausrat', 'DOMCURA KomplettSchutz Hausrat', 'Muster Versicherung AG', 'DOMCURA AG', 'KS-03-0000002', 'Max Mustermann', 'Optimal', 'Unbenannte Gefahren, Weitere Elementargefahren, Fahrraddiebstahl', 'Glasbruch', '23.05.2025', '24.05.2027', 150.5, 1, 150.5, 0, 80000, 100, 5000, 'Öffentlicher Dienst', '10 %', '', '22.04.2026', 'Versicherungsschein', 'Alter Hinweis'],
+    ['ja', 'Kreditkarte', 'American Express Platinum Card', '', 'American Express', '', '', '', '', '', '', '', 60, 12, '', '', '', '', '', '', '', '', '12.12.2026', '', ''],
+  ])), TODAY, 1);
+  data.contracts.push(...first.created); data.documents.push(...first.documents);
+  data.contracts.push({ id: 'manuell-1', updatedAt: 5, number: 'ohne Nummer', line: 'karte', catalogId: mlp.id, note: 'in der App angelegt' });
+
+  const bytes = exportXlsx(data, TODAY);
+  const table = await readTableFile(bytes);
+  assert.deepEqual(table[0], [...EXPORT_HEADERS]);
+  assert.equal(table.length, 5);
+  const hrRow = table.find((r) => r[5] === 'KS-03-0000002')!;
+  assert.equal(hrRow[7], 'Optimal-Schutz');
+  assert.equal(hrRow[8], 'Hausrat, Elementarschäden, Fahrraddiebstahl, Unbenannte Gefahren');
+  assert.equal(hrRow[18], '5000');
+  const amexRow = table.find((r) => r[2] === 'American Express Platinum Card')!;
+  assert.equal(amexRow[14], '720'); // Formel mit berechnetem Wert
+
+  // Unverändert zurück: nichts neu, nichts geändert – auch der in der App angelegte Vertrag wird wiedererkannt
+  const same = importTable(structuredClone(data), table, TODAY, 2);
+  assert.equal(same.created.length, 0);
+  assert.equal(same.updated.length, 0);
+  assert.equal(same.unchanged.length, 4);
+  assert.equal(same.documents.length, 0);
+
+  // In Excel geändert: Hinweis und Fahrrad-Betrag; die ID findet den Vertrag
+  const edited = table.map((r) => [...r]);
+  const ei = edited.findIndex((r) => r[5] === 'KS-03-0000002');
+  edited[ei][24] = 'Neuer Hinweis'; edited[ei][18] = '7400';
+  const ch = importTable(structuredClone(data), edited, TODAY, 3);
+  assert.equal(ch.updated.length, 1);
+  assert.equal(ch.unchanged.length, 3);
+  const hrC = ch.updated[0];
+  assert.equal(hrC.note, 'Neuer Hinweis');
+  assert.equal(hrC.facts?.find((f) => f.label === 'Fahrraddiebstahl')?.value, 'bis 7.400 € insgesamt');
+
+  // Warnung: In der App nach dem letzten Abgleich geändert → würde überschrieben
+  const d2 = structuredClone(data);
+  d2.contracts.find((c) => c.id === hrC.id)!.updatedAt = 100;
+  const plan = importTable(structuredClone(d2), edited, TODAY, 101);
+  assert.equal(overwrittenSince(d2, plan, 50).length, 1);
+  assert.equal(overwrittenSince(d2, plan, 200).length, 0);
+  assert.equal(overwrittenSince(d2, plan, undefined).length, 0);
+
+  // In der App gelöscht → wird nicht wieder angelegt
+  const d3 = structuredClone(data);
+  d3.contracts.find((c) => c.id === 'manuell-1')!.deleted = true;
+  const del = importTable(d3, table, TODAY, 4);
+  assert.equal(del.created.length, 0);
+  assert.ok(del.skipped.some((s) => /gelöscht/.test(s.reason)));
 });
 
 test('Werkzeuge: Reise-Check, Schadenfall, Kalender, Lücken, Steuer', () => {

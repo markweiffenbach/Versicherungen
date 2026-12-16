@@ -9,7 +9,8 @@ import { type ParsedDocument, parseDocument } from '../core/parse';
 import { readTableFile } from '../core/table';
 import type { Profile } from '../core/gaps';
 import type { Trip } from '../core/trip';
-import { type TableImportResult, importTable } from '../core/tableimport';
+import { type TableImportResult, importTable, overwrittenSince } from '../core/tableimport';
+import { exportXlsx } from '../core/tableexport';
 import { isContractOverview, parseContractOverview } from '../core/overview';
 import { Vault } from './vault';
 
@@ -20,6 +21,8 @@ interface Prefs {
   lastBackup?: number;
   /** Erinnerung an die Sicherung nach so vielen Tagen (0 = aus) */
   backupDays?: number;
+  /** Zeitpunkt des letzten Abgleichs mit der Excel-Datei (übernommen oder gesichert) */
+  lastExcelSync?: number;
 }
 export const DEFAULT_BACKUP_DAYS = 30;
 
@@ -102,15 +105,22 @@ export class InsuranceStore {
     return results;
   }
 
-  /** Verträge aus einer Tabelle (Excel/CSV) übernehmen. */
-  async addTable(bytes: Uint8Array): Promise<TableImportResult> {
+  /** Tabelle (Excel/CSV) lesen und auswerten, ohne etwas zu ändern. */
+  async planTable(bytes: Uint8Array): Promise<{ result: TableImportResult; overwritten: Contract[] }> {
     if (!this.data) throw new Error('gesperrt');
-    const r = importTable(this.data, await readTableFile(bytes), todayISO());
-    for (const c of r.contracts) this.put('contracts', c);
+    const copy: InsuranceData = structuredClone(this.data);
+    const result = importTable(copy, await readTableFile(bytes), todayISO());
+    return { result, overwritten: overwrittenSince(this.data, result, this.prefs.lastExcelSync) };
+  }
+
+  /** Ausgewertete Tabelle übernehmen (nur neue und geänderte Verträge). */
+  async applyTable(r: TableImportResult): Promise<void> {
+    if (!this.data) throw new Error('gesperrt');
+    for (const c of [...r.created, ...r.updated]) this.put('contracts', c);
     for (const d of r.documents) this.put('documents', d);
+    this.prefs.lastExcelSync = Date.now();
     await this.persist();
     this.emit();
-    return r;
   }
 
   /** Vertrag ohne Dokument anlegen, z. B. eine Kreditkarte mit Versicherungspaket. */
@@ -209,6 +219,13 @@ export class InsuranceStore {
     const d = this.daysSinceBackup(now);
     return d === null || d >= this.backupDays;
   }
+
+  /** Excel-Datei im Aufbau der Import-Tabelle (synchron, damit das Teilen-Menü noch im Tipp öffnet). */
+  exportExcel(): Uint8Array {
+    if (!this.data) throw new Error('gesperrt');
+    return exportXlsx(this.data, todayISO());
+  }
+  async markExcelSynced() { this.prefs.lastExcelSync = Date.now(); await this.persist(); this.emit(); }
 
   async markBackedUp() { this.prefs.lastBackup = Date.now(); await this.persist(); this.emit(); }
 

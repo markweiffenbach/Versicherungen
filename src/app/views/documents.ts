@@ -7,7 +7,7 @@ import { h, icon } from '../dom';
 import { renderPdf } from '../pdf';
 import { message, store } from '../store';
 import { Page, actionSheet, back, card, confirmDelete, empty, flash, navRow, navigate, section, toolButton, today, twoLine } from '../ui';
-import { contractTitle, pastePage, uploadDocuments, uploadTable } from './common';
+import { contractTitle, exportTable, pastePage, uploadDocuments, uploadTable } from './common';
 import { contractPage } from './contracts';
 import { manualPage } from './manual';
 
@@ -16,6 +16,7 @@ const addMenu = () => actionSheet('Hinzufügen', [
   { label: 'Text einfügen (Foto/Papierbrief)', icon: 'text', run: () => navigate(pastePage()) },
   { label: 'Kreditkarte ohne Dokument (z. B. Amex, MLP)', icon: 'bank', run: () => navigate(manualPage()) },
   { label: 'Tabelle übernehmen (Excel/CSV)', icon: 'doc', run: uploadTable },
+  { label: 'Als Excel-Datei sichern', icon: 'archive', run: exportTable },
 ]);
 export { addMenu };
 
@@ -29,6 +30,7 @@ export const documentsPage = (): Page => ({
       h('button', { class: 'secondary', onclick: () => navigate(pastePage()) }, icon('text'), ' Text einfügen'),
       h('button', { class: 'secondary', onclick: () => navigate(manualPage()) }, icon('bank'), ' Kreditkarte ohne Dokument'),
       h('button', { class: 'secondary', onclick: uploadTable }, icon('doc'), ' Tabelle übernehmen (Excel/CSV)'),
+      store.contracts.length ? h('button', { class: 'secondary', onclick: exportTable }, icon('archive'), ' Als Excel-Datei sichern') : null,
       docs.length ? section('Alle Dokumente', ...docs.map((d) => {
         const c = store.contract(d.contractId);
         return navRow([icon('doc', 'icon accent'), twoLine(`${KIND_LABEL[d.kind]}${d.date ? ' vom ' + formatDE(d.date) : ''}`, [c ? contractTitle(c) : '', d.gross !== undefined ? money(d.gross) : ''].filter(Boolean).join(' · '))],

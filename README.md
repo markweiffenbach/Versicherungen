@@ -57,6 +57,19 @@ Die App lädt selbst nichts aus dem Internet – neue oder geänderte Bedingunge
 
 Die App ersetzt keine Rechts- oder Versicherungsberatung. Maßgeblich sind allein Versicherungsschein und Bedingungen.
 
+## Excel-Export (Excel als Datenbank)
+
+„Als Excel-Datei sichern“ (Dokumente oder Daten → Excel-Datei) schreibt alle Verträge in eine `.xlsx` im Aufbau der
+Import-Tabelle (`src/core/tableexport.ts`, Schreiber ohne Bibliothek in `src/core/xlsxwrite.ts`), plus die Spalte
+„ID (nicht ändern)“. Die Datei entsteht synchron im Tipp, damit Safari das Teilen-Menü öffnet; auf dem iPhone über
+„In Dateien sichern“ in Google Drive ablegen und die alte Datei ersetzen.
+
+Beim erneuten Übernehmen findet die ID den Vertrag wieder. Zeilen, die dem entsprechen, was der Export heute schreiben
+würde, gelten als unverändert; nur geänderte Verträge werden aktualisiert. Wurden Verträge, die die Tabelle ändern würde,
+seit dem letzten Abgleich in der App geändert, fragt die App vorher nach. In der App gelöschte Verträge werden nicht
+wieder angelegt; eine gelöschte Zeile löscht keinen Vertrag. Der Jahresbeitrag ist eine Formel (Beitrag je Zahlung ×
+Zahlungen im Jahr); Beiträge aus Rechnungen und Versicherungsscheinen haben Vorrang.
+
 ## Werkzeuge (Übersicht → Werkzeuge)
 
 | Werkzeug | Was es tut |

@@ -4,6 +4,7 @@ import { formatDE, todayISO } from '../../core/dates';
 import { h, icon } from '../dom';
 import { DEFAULT_BACKUP_DAYS, message, store } from '../store';
 import { VaultError, platformAuthenticatorAvailable } from '../vault';
+import { exportTable, uploadTable } from './common';
 import { Page, card, externalLink, externalUI, field, navRow, navigate, pickFiles, refresh, section, selectInput } from '../ui';
 
 let onWiped: () => void = () => {};
@@ -25,6 +26,11 @@ export const dataPage = (): Page => ({
           selectInput([{ value: '14', label: '2 Wochen' }, { value: '30', label: '4 Wochen' }, { value: '60', label: '2 Monaten' }, { value: '90', label: '3 Monaten' }, { value: '0', label: 'nie' }],
             String(store.prefs.backupDays ?? DEFAULT_BACKUP_DAYS), (v) => { void store.setPrefs({ backupDays: Number(v) }); })),
         h('div', { class: 'row caption' }, 'Eine Sicherung ist die verschlüsselte Austauschdatei: per AirDrop ans andere iPhone senden (dann hat es eine vollständige Kopie) oder über „In Dateien sichern“ ablegen.')),
+      section('Excel-Datei (Datenbank)',
+        navRow([icon('archive', 'icon accent'), h('div', { class: 'grow' }, h('div', { class: 'row-title' }, 'Als Excel-Datei sichern'),
+          h('div', { class: 'caption' }, store.prefs.lastExcelSync ? `Zuletzt abgeglichen am ${formatDE(todayISO(new Date(store.prefs.lastExcelSync)))}` : 'Alle Verträge im Aufbau der Import-Tabelle'))], exportTable),
+        navRow([icon('doc', 'icon accent'), h('span', { class: 'row-label' }, 'Tabelle übernehmen (Excel/CSV)')], uploadTable),
+        h('div', { class: 'row caption' }, 'Die Excel-Datei in Google Drive bleibt die Datenbank: Nach Änderungen in der App hier sichern und in Drive die alte Datei ersetzen; nach Änderungen in Excel die Datei übernehmen. Immer nur an einer Stelle ändern.')),
       securitySection(),
       section('Gespeichert auf diesem iPhone',
         h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Verträge'), h('span', { class: 'row-value' }, String(store.contracts.length))),

@@ -7,7 +7,8 @@ import type { TableImportResult } from '../../core/tableimport';
 import { h, icon } from '../dom';
 import { readPdf } from '../pdf';
 import { message, store } from '../store';
-import { Page, back, badge, banner, card, field, navRow, navigate, pickFiles, refresh, today, twoLine } from '../ui';
+import { Page, back, badge, banner, card, field, flash, navRow, navigate, pickFiles, refresh, shareFile, today, twoLine } from '../ui';
+import { XLSX_MIME } from '../../core/xlsxwrite';
 import { contractPage } from './contracts';
 
 export function contractTitle(c: Contract): string {
@@ -56,11 +57,29 @@ export async function uploadTable() {
   const [file] = await pickFiles('.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', false);
   if (!file) return;
   try {
-    const r = await store.addTable(new Uint8Array(await file.arrayBuffer()));
+    const { result: r, overwritten } = await store.planTable(new Uint8Array(await file.arrayBuffer()));
+    if (overwritten.length) {
+      const list = overwritten.map((c) => '• ' + contractTitle(c)).join('\n');
+      const one = overwritten.length === 1;
+      if (!confirm(`${one ? 'Dieser Vertrag wurde' : 'Diese Verträge wurden'} seit dem letzten Abgleich in der App geändert. Die Tabelle würde ${one ? 'ihn' : 'sie'} überschreiben:\n\n${list}\n\nTipp: Erst „Als Excel-Datei sichern“, dann in Excel ändern.\n\nTrotzdem übernehmen?`)) return;
+    }
+    await store.applyTable(r);
     navigate(tableResultPage(file.name, r));
   } catch (e) {
     alert('Die Tabelle konnte nicht gelesen werden: ' + message(e));
   }
+}
+
+/** Alle Verträge als Excel-Datei im Aufbau der Import-Tabelle sichern (z. B. in Google Drive, alte Datei ersetzen). */
+export function exportTable() {
+  try {
+    const file = new File([store.exportExcel() as BlobPart], 'Versicherungen.xlsx', { type: XLSX_MIME });
+    void shareFile(file, 'Versicherungen').then(async (r) => {
+      if (r === 'cancelled') return;
+      await store.markExcelSynced();
+      flash('Excel-Datei erstellt');
+    }, (e) => alert('Sichern nicht möglich: ' + message(e)));
+  } catch (e) { alert('Excel-Datei konnte nicht erstellt werden: ' + message(e)); }
 }
 
 function tableResultPage(name: string, r: TableImportResult): Page {
@@ -68,7 +87,7 @@ function tableResultPage(name: string, r: TableImportResult): Page {
   return {
     id: 'table-result', title: 'Tabelle übernommen',
     render: () => h('div', { class: 'page stack' },
-      card(h('h4', null, name), h('p', null, `${r.created.length} neu angelegt, ${r.updated.length} ergänzt${r.skipped.length ? `, ${r.skipped.length} übersprungen` : ''}.`)),
+      card(h('h4', null, name), h('p', null, `${r.created.length} neu angelegt, ${r.updated.length} ergänzt${r.unchanged.length ? `, ${r.unchanged.length} unverändert` : ''}${r.skipped.length ? `, ${r.skipped.length} übersprungen` : ''}.`)),
       r.created.length || r.updated.length ? h('section', { class: 'group' }, h('div', { class: 'group-body' },
         ...r.created.map((c) => row(c, 'Neu')), ...r.updated.map((c) => row(c, 'Ergänzt')))) : null,
       r.skipped.length ? h('section', { class: 'group' }, h('div', { class: 'group-body' },

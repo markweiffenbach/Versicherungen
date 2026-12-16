@@ -121,3 +121,18 @@ export function flash(text: string) {
   document.body.append(el);
   setTimeout(() => el.remove(), 2200);
 }
+
+/** Datei über das Teilen-Menü weitergeben (AirDrop, „In Dateien sichern“), sonst herunterladen. */
+export async function shareFile(file: File, title: string): Promise<'shared' | 'saved' | 'cancelled'> {
+  if (navigator.canShare?.({ files: [file] })) {
+    externalUI.since = Date.now();
+    try { await navigator.share({ files: [file], title }); return 'shared'; }
+    catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled'; throw e; }
+    finally { externalUI.since = 0; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = h('a', { href: url, download: file.name }) as HTMLAnchorElement;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return 'saved';
+}
