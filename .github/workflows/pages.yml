@@ -5,7 +5,7 @@ name: Veröffentlichen
 # Das Repository enthält keine persönlichen Daten – Dokumente werden nur auf dem iPhone hochgeladen und gelesen.
 on:
   push:
-    branches: [main, claude/keen-cannon-pi9xps]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

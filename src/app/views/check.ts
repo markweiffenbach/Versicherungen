@@ -35,7 +35,7 @@ export function checkPage(onlyContractId?: string): Page {
         // Bei einer Suche nur die Verträge zeigen, die etwas dazu sagen
         const shown = lastQuery.trim() && all.some((x) => x.hits.length) ? all.filter((x) => x.hits.length) : all;
         results.replaceChildren(...shown.map(({ c, p, modules, hits }) => {
-          return h('section', { class: 'group' }, contracts.length > 1 || !onlyContractId ? h('h3', { class: 'group-title' }, contractTitle(c)) : null,
+          return h('section', { class: 'group' }, contracts.length > 1 || !onlyContractId ? h('h2', { class: 'group-title' }, contractTitle(c)) : null,
             h('div', { class: 'group-body' }, ...(hits.length ? hits.map((s) => {
               const v = situationVerdict(p, s, c.variant, modules);
               const ans = typeof s.answer === 'string' ? s.answer : forVariant(s.answer, c.variant)

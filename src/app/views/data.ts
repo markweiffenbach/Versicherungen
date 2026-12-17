@@ -3,9 +3,10 @@ import { PRODUCTS } from '../../core/catalog';
 import { formatDE, todayISO } from '../../core/dates';
 import { h, icon } from '../dom';
 import { DEFAULT_BACKUP_DAYS, message, store } from '../store';
-import { VaultError, platformAuthenticatorAvailable } from '../vault';
+import { VaultError, platformAuthenticatorAvailable } from '../../shared/vault';
 import { exportTable, uploadTable } from './common';
 import { Page, card, externalLink, externalUI, field, navRow, navigate, pickFiles, refresh, section, selectInput } from '../ui';
+import { isPersisted, persistenceText } from '../../shared/persist';
 
 let onWiped: () => void = () => {};
 export function setOnWiped(fn: () => void) { onWiped = fn; }
@@ -147,6 +148,7 @@ function securitySection(): HTMLElement {
     h('div', { class: 'row plain' }, icon('wifioff', 'icon accent'), 'Kein Netzwerkzugriff, keine Cloud, kein Tracking'));
   void store.vault.methods().then(async (m) => {
     body.append(h('div', { class: 'row plain' }, icon('face', 'icon accent'), `Sperre bei jedem Öffnen: ${[m.passkey ? 'Face ID' : '', m.password ? 'Passwort' : ''].filter(Boolean).join(' oder ')}`));
+    body.append(h('div', { class: 'row caption' }, persistenceText(await isPersisted())));
     if (!m.password) body.append(h('button', { class: 'row link', onclick: addPassword }, icon('key', 'icon accent'), ' Zusätzlich ein Passwort festlegen (falls Face ID nicht geht)'));
     if (!m.passkey && await platformAuthenticatorAvailable()) {
       body.append(h('button', { class: 'row link', onclick: async () => {
@@ -155,7 +157,7 @@ function securitySection(): HTMLElement {
       } }, icon('face', 'icon accent'), ' Face ID einrichten'));
     }
   });
-  return h('section', { class: 'group' }, h('h3', { class: 'group-title' }, 'Datenschutz'), body);
+  return h('section', { class: 'group' }, h('h2', { class: 'group-title' }, 'Datenschutz'), body);
 }
 
 async function addPassword() {

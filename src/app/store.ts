@@ -12,7 +12,7 @@ import type { Trip } from '../core/trip';
 import { type TableImportResult, importTable, overwrittenSince } from '../core/tableimport';
 import { exportXlsx } from '../core/tableexport';
 import { isContractOverview, parseContractOverview } from '../core/overview';
-import { Vault } from './vault';
+import { Vault } from '../shared/vault';
 
 type Listener = () => void;
 interface Prefs {

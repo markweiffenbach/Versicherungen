@@ -8,7 +8,7 @@ import { h, icon } from '../dom';
 import { readPdf } from '../pdf';
 import { message, store } from '../store';
 import { Page, back, badge, banner, card, field, flash, navRow, navigate, pickFiles, refresh, shareFile, today, twoLine } from '../ui';
-import { XLSX_MIME } from '../../core/xlsxwrite';
+import { XLSX_MIME } from '../../shared/xlsxwrite';
 import { contractPage } from './contracts';
 
 export function contractTitle(c: Contract): string {

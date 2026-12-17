@@ -7,7 +7,7 @@ import { currentAnnualPremium, currentPeriodEnd, latestPremiumDoc } from './dead
 import type { Contract, InsDocument, InsuranceData } from './model';
 import { alive } from './model';
 import { amount } from './tableimport';
-import { XCell, XSheet, buildXlsx } from './xlsxwrite';
+import { XCell, XSheet, buildXlsx } from '../shared/xlsxwrite';
 
 export const EXPORT_HEADERS = ['Übernehmen', 'Sparte', 'Produkt', 'Versicherer', 'Verwaltet von', 'Versicherungsnummer', 'Versicherungsnehmer',
   'Stufe', 'Bausteine im Vertrag', 'Nicht versichert', 'Versicherungsbeginn', 'Ablauf / Hauptfälligkeit', 'Beitrag je Zahlung (€)',

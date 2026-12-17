@@ -1,3 +1,4 @@
+// GEMEINSAMER BAUSTEIN – identisch in allen Apps (siehe tools/shared.mjs). Nur zusammen ändern.
 // Kleiner .xlsx-Schreiber für den Excel-Export: Blätter mit Text, Zahlen, Ja/Nein, Datum und Beträgen.
 // Ohne Bibliothek und ohne Netz – die Datei entsteht vollständig auf dem iPhone. Die ZIP-Einträge werden
 // unkomprimiert gespeichert (die Dateien sind klein); Excel, Numbers und Google Tabellen öffnen sie wie gewohnt.

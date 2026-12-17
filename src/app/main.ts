@@ -2,12 +2,13 @@
 import { h, icon } from './dom';
 import { message, store } from './store';
 import { Page, isExternalUIOpen, setNavigator } from './ui';
-import { VaultError } from './vault';
+import { VaultError } from '../shared/vault';
 import { checkPage } from './views/check';
 import { contractsPage } from './views/contracts';
 import { dataPage, setOnWiped } from './views/data';
 import { documentsPage } from './views/documents';
 import { overviewPage } from './views/overview';
+import { requestPersistence } from '../shared/persist';
 
 type Tab = 'overview' | 'contracts' | 'check' | 'documents' | 'data';
 const TABS: { id: Tab; label: string; icon: string; page: () => Page }[] = [
@@ -47,10 +48,10 @@ function render(force = false) {
   dirty = false;
   const main = root.querySelector('main');
   if (main) scrollPositions.set(main.dataset.page ?? '', main.scrollTop);
-  if (screen === 'boot') root.replaceChildren(h('div', { class: 'center-screen' }, h('span', { class: 'spinner' })));
+  if (screen === 'boot') root.replaceChildren(h('div', { class: 'center-screen', role: 'main' }, h('span', { class: 'spinner' })));
   else if (screen === 'setup') root.replaceChildren(setupScreen());
   else if (screen === 'locked') root.replaceChildren(lockScreen());
-  else if (!store.data) root.replaceChildren(h('div', { class: 'center-screen' }, h('span', { class: 'spinner' })));
+  else if (!store.data) root.replaceChildren(h('div', { class: 'center-screen', role: 'main' }, h('span', { class: 'spinner' })));
   else {
     const page = currentPage();
     root.replaceChildren(appShell(page));
@@ -111,7 +112,7 @@ function setupScreen(): HTMLElement {
     if (pw1.value !== pw2.value) { lockMessage = 'Die Passwörter stimmen nicht überein.'; render(); return; }
     await withBusy(async () => { await store.vault.setUpWithPassword(pw1.value); await enterApp(); });
   } }, 'Mit Passwort schützen'));
-  return h('div', { class: 'lock-screen' },
+  return h('div', { class: 'lock-screen', role: 'main' },
     h('div', { class: 'lock-hero' }, icon('shield', 'icon hero')),
     h('h1', null, 'Versicherungen'),
     h('p', { class: 'sub center' }, 'Verträge, Beiträge, Fristen und versicherte Leistungen – einmal einrichten: Dokumente und Daten werden auf diesem iPhone verschlüsselt gespeichert und nur mit Face ID (oder einem Passwort) geöffnet.'),
@@ -146,7 +147,7 @@ function lockScreen(): HTMLElement {
   const pw = h('input', { type: 'password', class: 'text', placeholder: 'Passwort', autocomplete: 'current-password',
     onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') unlockPassword(); } }) as HTMLInputElement;
   const unlockPassword = () => withBusy(async () => { await store.vault.unlockWithPassword(pw.value); await enterApp(); });
-  const view = h('div', { class: 'lock-screen' },
+  const view = h('div', { class: 'lock-screen', role: 'main' },
     h('div', { class: 'lock-hero' }, icon('shield', 'icon hero')),
     h('h1', null, 'Versicherungen'),
     h('p', { class: 'sub center' }, 'Eure Verträge und Dokumente liegen verschlüsselt nur auf diesem iPhone.'),
@@ -180,7 +181,7 @@ async function withBusy(fn: () => Promise<void>) {
 async function enterApp() {
   screen = 'app';
   lockMessage = null;
-  void navigator.storage?.persist?.();
+  void requestPersistence();
   await store.load();
   render(true);
 }
@@ -220,7 +221,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, text: string): Promise<T> {
 
 function startError(e: unknown) {
   (window as unknown as { __appStarted?: boolean }).__appStarted = true;
-  root.replaceChildren(h('div', { class: 'lock-screen' },
+  root.replaceChildren(h('div', { class: 'lock-screen', role: 'main' },
     h('div', { class: 'lock-hero' }, icon('alert', 'icon hero')),
     h('h1', null, 'Start fehlgeschlagen'),
     h('p', { class: 'sub center' }, message(e)),
