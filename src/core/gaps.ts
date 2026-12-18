@@ -64,7 +64,10 @@ export function findGaps(contracts: Contract[], docsOf: (id: string) => InsDocum
       const missing = p.benefits.filter((b) => !b.modules?.length && benefitCovered(p, b, c.variant, modules) === 'nein');
       if (missing.length) {
         const better = p.variants[p.variants.length - 1];
-        out.push({ level: 'pruefen', contract: c, title: `In Ihrer Stufe nicht versichert (${missing.length})`, text: `${missing.map((b) => b.title).join(', ')}. Diese Leistungen gibt es erst in einer höheren Stufe (z. B. ${better.name}).` });
+        const stufe = p.variants.find((v) => v.id === c.variant)?.name ?? c.variant;
+        const names = missing.map((b) => b.title);
+        const list = names.length > 2 ? `${names.slice(0, 2).join(', ')} und ${names.length - 2} weitere` : names.join(' und ');
+        out.push({ level: 'pruefen', contract: c, title: `${LINES[p.line].name}, Stufe „${stufe}“: nicht versichert sind ${list}`, text: `${missing.map((b) => b.title).join(', ')}. Diese Leistungen gibt es erst in einer höheren Stufe (z. B. ${better.name}).` });
       }
     }
 

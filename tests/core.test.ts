@@ -717,6 +717,16 @@ test('Werkzeuge: Reise-Check, Schadenfall, Kalender, Lücken, Steuer', () => {
   assert.equal(t(/Deckungssumme 50\.000\.000/)?.level, 'ok');
   assert.ok(!t(/Keine Privathaftpflicht/));
   assert.ok(t(/42 Tage/));
+  for (const g of gaps.filter((x) => /Stufe/.test(x.title))) assert.match(g.title, /^\S.*, Stufe „.+“: nicht versichert sind \S/);
+  assert.ok(!gaps.some((g) => /In Ihrer Stufe/.test(g.title)));
+  // Niedrigere Stufe: Hinweis nennt Sparte, Stufe und die fehlenden Leistungen
+  const phv = cs.find((c) => c.line === 'haftpflicht');
+  assert.ok(phv, 'Haftpflicht im Testbestand');
+  {
+    const low = findGaps(cs.map((c) => (c.id === phv.id ? { ...c, variant: 'basis' } : c)), docsOf, {}).find((g) => /Stufe/.test(g.title));
+    assert.ok(low, 'Hinweis für Basis-Schutz');
+    assert.match(low!.title, /^Privathaftpflicht, Stufe „Basis-Schutz“: nicht versichert sind \S/);
+  }
 
   // Steuer
   const sums = taxSummary(cs, docsOf, 2027);
