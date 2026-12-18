@@ -32,7 +32,7 @@ export function summarySheet(): HTMLElement {
       table(['Wer', 'Telefon', 'Für'], s.hotlines.map((x) => [x.label, el('strong', null, x.value), x.for]))) : null,
     hl.shown.length ? block('Wichtigste Leistungen (Höchstbeträge)',
       columns(...hl.shown.map((x) => el('div', { class: 'ps-block' }, el('div', null, el('strong', null, x.name)),
-        table(['Leistung', 'bis'], x.items.map((i) => [i.title, i.limit]), [1]))))) : null,
+        wideLabel(table(['Leistung', 'bis'], x.items.map((i) => [i.title, i.limit]), [1])))))) : null,
     columns(
       s.doubles.length ? block('Doppelt abgesichert', table(['Bereich', 'durch'], s.doubles.map((d) => [d.topic, d.contracts.join(', ')])),
         note('Zusammen zahlen die Versicherungen höchstens den Schaden. Den Rest (z. B. Selbstbeteiligung) beim zweiten einreichen.')) : null,
@@ -54,4 +54,10 @@ export function printPage(): Page {
         preview(summarySheet()));
     },
   };
+}
+
+/** Leistungsnamen sollen nicht umbrechen: Namensspalte breit, der Höchstbetrag bricht stattdessen um. */
+function wideLabel(t: HTMLElement): HTMLElement {
+  t.classList.add('ps-label-wide');
+  return t;
 }
