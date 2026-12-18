@@ -19,6 +19,8 @@ import { amount, importTable, overwrittenSince } from '../src/core/tableimport';
 import { EXPORT_HEADERS, exportXlsx } from '../src/core/tableexport';
 import { tripCheck } from '../src/core/trip';
 import { claimMail, claimPlan } from '../src/core/claim';
+import { fristenSheets, notfallSheets } from '../src/core/handoff';
+import { readHandoff } from '../src/shared/handoff';
 import { buildIcs } from '../src/core/ics';
 import { findGaps } from '../src/core/gaps';
 import { taxSummary } from '../src/core/tax';
@@ -743,6 +745,35 @@ test('Austausch verschlüsselt und zusammenführen', async () => {
 });
 
 let failed = 0;
+test('Weitergabe an Notfallordner und Fristen-App', () => {
+  const data = emptyData();
+  const doc = (o: Record<string, unknown>) => ({ id: 'd' + Math.random(), updatedAt: 1, contractId: 'c1', kind: 'rechnung', positions: [], text: '', ...o }) as never;
+  data.contracts.push({ id: 'c1', updatedAt: 1, number: 'HP 100', line: 'haftpflicht', catalogId: 'domcura-ks-haftpflicht', insurer: 'Muster Versicherung', holder: 'Erika Muster' });
+  data.contracts.push({ id: 'c2', updatedAt: 1, number: 'ohne Nummer', line: 'karte', catalogId: 'amex-platinum' });
+  data.contracts.push({ id: 'c3', updatedAt: 1, number: 'X1', line: 'hausrat', deleted: true });
+  data.documents.push(doc({ periodFrom: '2026-10-01', periodTo: '2027-10-01', gross: 120, paymentsPerYear: 1 }));
+  data.documents.push(doc({ date: '2026-12-01', increasePct: 15, periodFrom: '2027-01-01', periodTo: '2028-01-01', gross: 138, paymentsPerYear: 1 }));
+  const nf = notfallSheets(data, '2026-12-10');
+  assert.equal(readHandoff(nf as never), 'versicherungen');
+  const rows = nf[1].rows;
+  assert.equal(nf[1].name, 'Versicherungen');
+  assert.equal(rows.length, 2, 'Karte und gelöschte Verträge werden nicht weitergegeben');
+  assert.deepEqual(rows[1].slice(0, 4), ['c1', `Muster Versicherung – ${phv.name}`, 'Privathaftpflicht', 'HP 100']);
+  assert.match(String(rows[1][4]), /Schaden-Hotline/);
+  assert.match(String(rows[1][5]), /Versicherungsnehmer: Erika Muster/);
+  const fr = fristenSheets(data, '2026-12-10');
+  assert.equal(readHandoff(fr as never), 'versicherungen');
+  const f = fr[1].rows;
+  assert.equal(f[1][0], 'c1');
+  assert.equal(f[1][3], 'Kündigung');
+  assert.deepEqual(f[1][4], { date: '2027-01-01' });
+  assert.equal(f[1][5], '3 Monate');
+  assert.equal(f[2][0], 'c1-sonder');
+  assert.equal(f[2][3], 'Termin');
+  // Nach Ablauf der Sonderkündigung nur noch die ordentliche Kündigung
+  assert.equal(fristenSheets(data, '2027-02-01')[1].rows.length, 2);
+});
+
 for (const [name, fn] of tests) {
   try { await fn(); console.log('✓', name); } catch (e) { failed++; console.error('✗', name, '\n ', e instanceof Error ? e.message : e); }
 }

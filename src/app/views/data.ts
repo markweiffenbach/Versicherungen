@@ -4,7 +4,7 @@ import { formatDE, todayISO } from '../../core/dates';
 import { h, icon } from '../dom';
 import { DEFAULT_BACKUP_DAYS, message, store } from '../store';
 import { VaultError, platformAuthenticatorAvailable } from '../../shared/vault';
-import { exportTable, uploadTable } from './common';
+import { exportTable, handOff, uploadTable } from './common';
 import { Page, card, externalLink, externalUI, field, navRow, navigate, pickFiles, refresh, section, selectInput } from '../ui';
 import { isPersisted, persistenceText } from '../../shared/persist';
 
@@ -32,6 +32,12 @@ export const dataPage = (): Page => ({
           h('div', { class: 'caption' }, store.prefs.lastExcelSync ? `Zuletzt abgeglichen am ${formatDE(todayISO(new Date(store.prefs.lastExcelSync)))}` : 'Alle Verträge im Aufbau der Import-Tabelle'))], exportTable),
         navRow([icon('doc', 'icon accent'), h('span', { class: 'row-label' }, 'Tabelle übernehmen (Excel/CSV)')], uploadTable),
         h('div', { class: 'row caption' }, 'Die Excel-Datei in Google Drive bleibt die Datenbank: Nach Änderungen in der App hier sichern und in Drive die alte Datei ersetzen; nach Änderungen in Excel die Datei übernehmen. Immer nur an einer Stelle ändern.')),
+      section('An andere Apps weitergeben',
+        navRow([icon('share', 'icon accent'), h('div', { class: 'grow' }, h('div', { class: 'row-title' }, 'An den Notfallordner'),
+          h('div', { class: 'caption' }, 'Versicherer, Nummern und Schaden-Hotlines'))], () => handOff('notfall')),
+        navRow([icon('share', 'icon accent'), h('div', { class: 'grow' }, h('div', { class: 'row-title' }, 'An die Fristen-App'),
+          h('div', { class: 'caption' }, 'Kündigungsfristen und laufende Sonderkündigungen'))], () => handOff('fristen')),
+        h('div', { class: 'row caption' }, 'Erstellt eine Excel-Datei: „In Dateien sichern“ wählen, dann in der anderen App unter „Daten → Excel-Datei übernehmen“ öffnen. Dort werden nur Einträge aus dieser App ergänzt oder aktualisiert – nichts anderes wird geändert. Nach Änderungen hier einfach erneut weitergeben.')),
       securitySection(),
       section('Gespeichert auf diesem iPhone',
         h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Verträge'), h('span', { class: 'row-value' }, String(store.contracts.length))),

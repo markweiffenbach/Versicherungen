@@ -9,6 +9,7 @@ import { readPdf } from '../pdf';
 import { message, store } from '../store';
 import { Page, back, badge, banner, card, field, flash, navRow, navigate, pickFiles, refresh, shareFile, today, twoLine } from '../ui';
 import { XLSX_MIME } from '../../shared/xlsxwrite';
+import { fristenSheets, handoffFile, notfallSheets } from '../../core/handoff';
 import { contractPage } from './contracts';
 
 export function contractTitle(c: Contract): string {
@@ -80,6 +81,19 @@ export function exportTable() {
       flash('Excel-Datei erstellt');
     }, (e) => alert('Sichern nicht möglich: ' + message(e)));
   } catch (e) { alert('Excel-Datei konnte nicht erstellt werden: ' + message(e)); }
+}
+
+/** Verträge an den Notfallordner bzw. die Fristen-App weitergeben (Excel-Datei mit Blatt „Weitergabe“). */
+export function handOff(target: 'notfall' | 'fristen') {
+  try {
+    const day = today();
+    const sheets = target === 'notfall' ? notfallSheets(store.data!, day) : fristenSheets(store.data!, day);
+    const name = target === 'notfall' ? 'Notfallordner' : 'Fristen';
+    const file = new File([handoffFile(sheets) as BlobPart], `Versicherungen für ${name}.xlsx`, { type: XLSX_MIME });
+    void shareFile(file, `Versicherungen für ${name}`).then((r) => {
+      if (r !== 'cancelled') flash('Datei erstellt');
+    }, (e) => alert('Weitergeben nicht möglich: ' + message(e)));
+  } catch (e) { alert('Datei konnte nicht erstellt werden: ' + message(e)); }
 }
 
 function tableResultPage(name: string, r: TableImportResult): Page {

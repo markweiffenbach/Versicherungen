@@ -70,6 +70,16 @@ seit dem letzten Abgleich in der App geändert, fragt die App vorher nach. In de
 wieder angelegt; eine gelöschte Zeile löscht keinen Vertrag. Der Jahresbeitrag ist eine Formel (Beitrag je Zahlung ×
 Zahlungen im Jahr); Beiträge aus Rechnungen und Versicherungsscheinen haben Vorrang.
 
+## Weitergabe an andere Apps (Daten → An andere Apps weitergeben)
+
+`src/core/handoff.ts` erzeugt eine Excel-Datei im Import-Aufbau der Ziel-App, geteilt per AirDrop oder „In Dateien sichern“ –
+ohne Netz, ohne Server. Das Blatt „Weitergabe“ (`src/shared/handoff.ts`) sagt der Ziel-App, woher die Datei kommt.
+
+- **Notfallordner:** je Vertrag Gesellschaft und Produkt, Sparte, Versicherungsnummer, Schaden-Hotlines aus den Bedingungen.
+- **Fristen-App:** je Vertrag die Kündigungsfrist zum Ablauf der laufenden Periode und eine laufende Sonderkündigung als Termin.
+
+Kreditkarten und gelöschte Verträge werden nicht weitergegeben.
+
 ## Werkzeuge (Übersicht → Werkzeuge)
 
 | Werkzeug | Was es tut |
