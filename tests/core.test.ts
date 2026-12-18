@@ -1,5 +1,6 @@
 // Tests des Rechenkerns – ausschließlich mit erfundenen Daten (Max Mustermann, ausgedachte Nummern).
 import assert from 'node:assert/strict';
+import { MAX, printSummary } from '../src/core/printsummary';
 import { PRODUCTS, TOPICS, activeModules, benefitCovered, coverageByTopic, limitFor, matchProduct, resolve, searchSituations, situationVerdict } from '../src/core/catalog';
 import { amexPlatinum as amex } from '../src/core/catalog/amex-platinum';
 import { mlpPlatinum as mlp } from '../src/core/catalog/mlp-platinum';
@@ -772,6 +773,27 @@ test('Weitergabe an Notfallordner und Fristen-App', () => {
   assert.equal(f[2][3], 'Termin');
   // Nach Ablauf der Sonderkündigung nur noch die ordentliche Kündigung
   assert.equal(fristenSheets(data, '2027-02-01')[1].rows.length, 2);
+});
+
+test('Übersicht zum Drucken: sortiert, gekürzt, Summen', () => {
+  const d = emptyData();
+  for (let i = 1; i <= 15; i++) {
+    d.contracts.push({ id: 'c' + i, updatedAt: 1, number: `N-${i}`, line: 'haftpflicht', product: `Vertrag ${i}`, insurer: 'Muster AG' });
+    d.documents.push({ id: 'd' + i, updatedAt: 1, contractId: 'c' + i, kind: 'rechnung', positions: [], text: '', gross: i * 10, paymentsPerYear: 1, periodFrom: '2026-06-01', periodTo: '2027-06-01' } as never);
+  }
+  d.contracts.push({ id: 'k1', updatedAt: 1, number: 'ohne Nummer', line: 'karte', catalogId: 'amex-platinum', fee: 720 });
+  d.contracts.push({ id: 'x', updatedAt: 1, number: 'X', line: 'hausrat', deleted: true });
+  const s = printSummary(d, '2026-12-18');
+  assert.equal(s.count, 16);
+  assert.equal(s.total, 10 * (15 * 16) / 2 + 720);
+  assert.equal(s.contracts.length, MAX.contracts - 1);
+  assert.equal(s.moreContracts, 15 - (MAX.contracts - 1));
+  assert.deepEqual(s.contracts.slice(0, 2).map((c) => c.premium), [150, 140], 'teuerste zuerst');
+  assert.equal(s.contracts[0].cancelBy, '2027-02-28', 'wie die Frist: 3 Monate vor Ablauf');
+  assert.equal(s.cards[0].fee, 720);
+  assert.match(s.cards[0].condition, /Platinum Card/);
+  assert.ok(s.hotlines.length <= MAX.hotlines && s.hotlines.every((h) => !/ombudsmann/i.test(h.label)));
+  assert.ok(s.dates.length <= MAX.dates && s.dates.every((x, i, a) => i === 0 || a[i - 1].date <= x.date));
 });
 
 for (const [name, fn] of tests) {

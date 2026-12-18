@@ -12,6 +12,7 @@ import { store } from '../store';
 import { Page, badge, banner, card, dateInput, empty, externalLink, externalUI, field, flash, navRow, navigate, refresh, section, selectInput, textInput, today, twoLine, verdictBadge } from '../ui';
 import { contractTitle, deadlinesOf } from './common';
 import { benefitPage, contractPage } from './contracts';
+import { printPage } from './print';
 
 export function toolsSection(): HTMLElement {
   const item = (ic: string, title: string, sub: string, page: () => Page) =>
@@ -21,7 +22,8 @@ export function toolsSection(): HTMLElement {
     item('alert', 'Schadenfall-Assistent', 'Wo zuerst melden, was tun, Mail-Entwurf', claimStartPage),
     item('calendar', 'Fristen in den Kalender', 'Kündigungsfristen mit Erinnerung', calendarPage),
     item('search', 'Lücken-Check', 'Was fehlt, was ist nicht versichert?', gapsPage),
-    item('euro', 'Steuer-Übersicht', 'Was gehört in die Steuererklärung?', taxPage));
+    item('euro', 'Steuer-Übersicht', 'Was gehört in die Steuererklärung?', taxPage),
+    item('printer', 'Übersicht drucken', 'Alles Wichtige auf zwei Seiten, auch als PDF', printPage));
 }
 
 const toggleRow = (label: string, checked: boolean, onchange: (v: boolean) => void, hint?: string) =>

@@ -88,6 +88,7 @@ Kreditkarten und gelöschte Verträge werden nicht weitergegeben.
 | **Schadenfall-Assistent** (`src/core/claim.ts`) | Wo zuerst melden (vorrangige vor nachrangigen Versicherungen), Meldefrist, Sofortmaßnahmen aus den Bedingungen, Unterlagen-Checkliste und ein Mail-Entwurf an den Versicherer (öffnet sich in Mail, die App verschickt nichts) |
 | **Fristen in den Kalender** (`src/core/ics.ts`) | Kündigungsfristen, Sonderkündigung und Abbuchungen als Kalenderdatei (.ics) mit Erinnerungen – auf dem Gerät erzeugt, kein Abo |
 | **Lücken-Check** (`src/core/gaps.ts`) | Fehlende Sparten je nach Lebenslage, nicht abgeschlossene Bausteine, Leistungen erst in höheren Stufen, Deckungs- und Versicherungssumme (Faustregel 650 € je m²) |
+| **Übersicht drucken** (`src/core/printsummary.ts`) | Alles Wichtige auf höchstens zwei DIN-A4-Seiten: Verträge mit Beitrag und Kündigungsfrist, Kreditkarten, anstehende Fristen, Schaden-Hotlines, wichtigste Leistungen, doppelter Schutz, Lücken – über den Druckdialog bzw. als PDF |
 | **Steuer-Übersicht** (`src/core/tax.ts`) | Beiträge eines Jahres je Versicherungsnehmer: Werbungskosten (beruflicher Rechtsschutz-Anteil, halbe Unfallversicherung), sonstige Vorsorgeaufwendungen, nicht absetzbar – als Text teilbar |
 
 ## Datenschutz – wie bei Renten- und Gesundheits-App
