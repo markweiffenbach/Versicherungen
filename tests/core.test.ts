@@ -7,12 +7,12 @@ import { contractDeadlines } from '../src/core/deadlines';
 import { decryptExchange, encryptExchange } from '../src/core/exchange';
 import { ingest, relinkCatalog } from '../src/core/ingest';
 import { mergeData } from '../src/core/merge';
-import { emptyData, isInsuranceData } from '../src/core/model';
+import { type InsuranceData, emptyData, isInsuranceData } from '../src/core/model';
 import { annualGross, detectLine, parseDocument, parseMoney } from '../src/core/parse';
 import { layoutLines } from '../src/core/pdftext';
 import { isContractOverview, parseContractOverview } from '../src/core/overview';
 import { parseCsv, readTableFile } from '../src/core/table';
-import { amount, importTable, overwrittenSince } from '../src/core/tableimport';
+import { type TableImportResult, amount, importTable, overwrittenSince } from '../src/core/tableimport';
 import { EXPORT_HEADERS, exportXlsx } from '../src/core/tableexport';
 import { tripCheck } from '../src/core/trip';
 import { claimMail, claimPlan } from '../src/core/claim';
@@ -236,6 +236,8 @@ test('Vorhandene Verträge nach einem Update zuordnen', () => {
   assert.equal(relinkCatalog(data, TODAY), 1);
   assert.equal(data.contracts[0].catalogId, 'muster-haftpflicht');
   assert.equal(data.contracts[0].variant, 'komfort');
+  // Automatisch zugeordnet ist keine Änderung des Nutzers: Beim Austausch gewinnt weiter, was zuletzt bearbeitet wurde
+  assert.equal(data.contracts[0].updatedAt, r.contract.updatedAt);
   assert.equal(relinkCatalog(data, TODAY), 0);
 });
 
@@ -649,6 +651,103 @@ test('Excel-Export und erneut übernehmen (Excel als Datenbank)', async () => {
   const del = importTable(d3, table, TODAY, 4);
   assert.equal(del.created.length, 0);
   assert.ok(del.skipped.some((s) => /gelöscht/.test(s.reason)));
+});
+
+// Wie store.applyTable: neue und geänderte Verträge samt Tabellen-Dokumenten speichern
+const applyTable = (d: InsuranceData, r: TableImportResult) => {
+  const put = <T extends { id: string }>(list: T[], rec: T) => { const i = list.findIndex((x) => x.id === rec.id); if (i >= 0) list[i] = rec; else list.push(rec); };
+  for (const c of [...r.created, ...r.updated]) put(d.contracts, c);
+  for (const x of r.documents) put(d.documents, x);
+};
+const counts = (r: TableImportResult) => [r.created.length, r.updated.length, r.unchanged.length];
+const idsOf = (d: InsuranceData) => d.contracts.map((c) => c.id).sort();
+
+test('Excel auf mehreren Geräten: gleiche IDs, auch ohne Versicherungsnummer nichts doppelt', async () => {
+  const a = emptyData();
+  const r0 = ingest(a, parseDocument(RECHNUNG, TODAY), RECHNUNG, { hasFile: false });
+  a.contracts.push({ ...r0.contract, updatedAt: 500, label: 'Familie' }); a.documents.push(r0.document);
+  a.contracts.push({ id: 'kfz-1', updatedAt: 500, number: 'ohne Nummer', line: 'kfz', insurer: 'Muster Auto AG', note: 'Kombi' });
+  for (const [id, holder] of [['karte-1', 'Max Mustermann'], ['karte-2', 'Erika Mustermann']]) {
+    a.contracts.push({ id, updatedAt: 500, number: 'ohne Nummer', line: 'karte', catalogId: rot.id, holder });
+  }
+  const table = await readTableFile(exportXlsx(a, TODAY));
+
+  // Zweites Gerät, nur aus der Excel-Datei befüllt: dieselben Verträge mit denselben IDs, danach nichts Neues
+  const b = emptyData();
+  const first = importTable(b, table, TODAY, 900);
+  assert.deepEqual(counts(first), [4, 0, 0]);
+  applyTable(b, first);
+  assert.deepEqual(idsOf(b), idsOf(a));
+  assert.deepEqual(counts(importTable(b, table, TODAY, 901)), [0, 0, 4]);
+
+  // In Excel geändert: Der Vertrag ohne Nummer wird über die ID gefunden
+  const edited = table.map((r) => (r[25] === 'kfz-1' ? r.map((v, i) => (i === 3 ? 'Neue Auto AG' : v)) : r));
+  const ch = importTable(b, edited, TODAY, 902);
+  assert.deepEqual(counts(ch), [0, 1, 3]);
+  assert.equal(ch.updated[0].insurer, 'Neue Auto AG');
+
+  // Austausch in beide Richtungen: nichts doppelt, und die ausführlicheren Angaben des ersten Geräts bleiben erhalten
+  for (const m of [mergeData(a, b).data, mergeData(b, a).data]) {
+    assert.deepEqual(idsOf(m), idsOf(a));
+    assert.equal(m.contracts.find((c) => c.id === r0.contract.id)!.label, 'Familie');
+  }
+
+  // Drittes Gerät mit derselben Datei: Auch das Tabellen-Dokument (Bausteine, Ablauf) ist dasselbe
+  const c = emptyData();
+  applyTable(c, importTable(c, table, TODAY, 903));
+  assert.equal(c.documents.length, 1);
+  assert.deepEqual(mergeData(b, c).stats, { added: 0, updated: 0, deleted: 0, unchanged: 5 });
+
+  // In der App gelöscht → wird auch hier nicht wieder angelegt
+  const del = structuredClone(b);
+  del.contracts = del.contracts.map((c) => (c.id === 'kfz-1' ? { ...c, updatedAt: 950, deleted: true } : c));
+  assert.deepEqual(counts(importTable(del, table, TODAY, 951)), [0, 0, 3]);
+});
+
+test('Tabelle ohne passende IDs: Verträge ohne Nummer wiederfinden', () => {
+  const head = ['Sparte', 'Produkt', 'Versicherer', 'Versicherungsnummer', 'Jahresbeitrag', 'Hinweis', 'ID (nicht ändern)'];
+  const auto = ['Kfz', '', 'Muster Auto AG', '', '500', 'Kombi', 'fremd-1'];
+  const karte = ['Kreditkarte', 'Musterkarte Rot', '', '–', '600', '', 'fremd-2'];
+
+  // Mit einer älteren App-Version befüllt: Die Verträge haben andere IDs als die Datei
+  const old = emptyData();
+  applyTable(old, importTable(old, [head, auto, karte].map((r) => r.slice(0, 6)), TODAY, 1));
+  assert.ok(!idsOf(old).includes('fremd-1'));
+  assert.deepEqual(counts(importTable(old, [head, auto, karte], TODAY, 2)), [0, 0, 2]);
+
+  // Zweites Auto beim selben Versicherer, auch in umgekehrter Reihenfolge: zwei Verträge, beim zweiten Mal nichts Neues
+  const two = emptyData();
+  applyTable(two, importTable(two, [head, auto], TODAY, 1));
+  const both = [head, ['Kfz', '', 'Muster Auto AG', 'ohne Nummer', '300', 'Kleinwagen', ''], auto];
+  const r = importTable(two, both, TODAY, 2);
+  assert.deepEqual(counts(r), [1, 0, 1]);
+  assert.equal(r.created[0].note, 'Kleinwagen');
+  applyTable(two, r);
+  assert.deepEqual(counts(importTable(two, both, TODAY, 3)), [0, 0, 2]);
+
+  // Kopierte Zeile trägt noch die ID des Originals: eigener Vertrag, das Original bleibt, wie es ist
+  const copy = [head, auto, auto.map((v, i) => (i === 4 ? '450' : i === 5 ? 'Cabrio' : v))];
+  for (const start of [emptyData(), structuredClone(two)]) {
+    start.contracts = start.contracts.filter((c) => c.id === 'fremd-1');
+    applyTable(start, importTable(start, copy, TODAY, 4));
+    assert.equal(start.contracts.length, 2);
+    assert.equal(start.contracts.find((c) => c.id === 'fremd-1')!.note, 'Kombi');
+    assert.deepEqual(counts(importTable(start, copy, TODAY, 5)), [0, 0, 2]);
+  }
+
+  // Eine Zeile ohne Namen gehört nicht zu einer in der App angelegten Karte
+  const manual = emptyData();
+  manual.contracts.push({ id: 'karte-app', updatedAt: 1, number: 'ohne Nummer', line: 'karte', catalogId: blau.id, fee: 0 });
+  assert.deepEqual(counts(importTable(manual, [head, ['Kreditkarte', '', '', '', '50', '', '']], TODAY, 2)), [1, 0, 0]);
+
+  // Erst die Tabelle, dann die private Bedingungsdatei geladen: Die Karte wird zugeordnet, nicht doppelt angelegt
+  setPrivateTerms(null);
+  const late = emptyData();
+  try { applyTable(late, importTable(late, [head.slice(0, 6), karte.slice(0, 6)], TODAY, 1)); } finally { setPrivateTerms(PACK); }
+  assert.equal(late.contracts[0].catalogId, undefined);
+  const linked = importTable(late, [head.slice(0, 6), karte.slice(0, 6)], TODAY, 2);
+  assert.deepEqual(counts(linked), [0, 1, 0]);
+  assert.equal(linked.updated[0].catalogId, rot.id);
 });
 
 test('Werkzeuge: Reise-Check, Schadenfall, Kalender, Lücken, Steuer', () => {

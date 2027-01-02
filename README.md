@@ -28,8 +28,9 @@ erkennt Vertrag, Beitrag und Fristen und erklärt verständlich, was versichert 
    eine Zeile je Vertrag, Spalten werden an der Überschrift erkannt (Sparte, Produkt, Versicherungsnummer, Stufe, Bausteine,
    Nicht versichert, Beginn, Ablauf, Beitrag je Zahlung / Zahlungen im Jahr / Jahresbeitrag, Selbstbeteiligung, Summe,
    Wohnfläche, Fahrrad bis, Tarifart, Bündelrabatt, Betreut von, Stand, Hinweis). Zeilen mit „nein“ in „Übernehmen“ werden
-   ausgelassen. Vorhandene Verträge werden ergänzt; erneutes Übernehmen legt nichts doppelt an. Die Excel-Datei wird ohne
-   Bibliothek entpackt (eingebaute `DecompressionStream`).
+   ausgelassen. Vorhandene Verträge werden ergänzt; erneutes Übernehmen legt nichts doppelt an. Gefunden werden sie über die
+   ID, sonst die Versicherungsnummer, ohne Nummer über Karte, Produkt oder Sparte und Versicherer. Jede Zeile ist ein eigener
+   Vertrag. Die Excel-Datei wird ohne Bibliothek entpackt (eingebaute `DecompressionStream`).
 3. **Bedingungen** (`src/core/catalog/`): Für Produkte aus der privaten Bedingungsdatei zeigt die App die Leistungen in Alltagssprache;
    die Quellen stehen auf jeder Vertragsseite.
    Für Produkte ohne hinterlegte Bedingungen zeigt die App, was in der Sparte üblich ist, und einen Link zur Suche nach den Bedingungen
@@ -62,7 +63,9 @@ Import-Tabelle (`src/core/tableexport.ts`, Schreiber ohne Bibliothek in `src/cor
 „ID (nicht ändern)“. Die Datei entsteht synchron im Tipp, damit Safari das Teilen-Menü öffnet; auf dem iPhone über
 „In Dateien sichern“ in Google Drive ablegen und die alte Datei ersetzen.
 
-Beim erneuten Übernehmen findet die ID den Vertrag wieder. Zeilen, die dem entsprechen, was der Export heute schreiben
+Beim erneuten Übernehmen findet die ID den Vertrag wieder. Ein anderes Gerät legt die Verträge mit denselben IDs an, damit
+weder die nächste Tabelle noch der Austausch etwas verdoppelt; beim Austausch hat dann das Gerät Vorrang, aus dem die Datei
+stammt (es kennt mehr Angaben als die Tabelle). Zeilen, die dem entsprechen, was der Export heute schreiben
 würde, gelten als unverändert; nur geänderte Verträge werden aktualisiert. Wurden Verträge, die die Tabelle ändern würde,
 seit dem letzten Abgleich in der App geändert, fragt die App vorher nach. In der App gelöschte Verträge werden nicht
 wieder angelegt; eine gelöschte Zeile löscht keinen Vertrag. Der Jahresbeitrag ist eine Formel (Beitrag je Zahlung ×

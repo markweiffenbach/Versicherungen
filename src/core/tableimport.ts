@@ -1,6 +1,7 @@
 // Verträge aus einer Tabelle übernehmen (z. B. eine Google-Tabelle, als Excel oder CSV geladen). Eine Zeile = ein Vertrag.
-// Die Spalten werden über ihre Überschrift erkannt, die Reihenfolge ist egal. Vorhandene Verträge (gleiche
-// Versicherungsnummer bzw. gleiche Kreditkarte) werden ergänzt; Angaben aus der Tabelle haben Vorrang vor älteren.
+// Die Spalten werden über ihre Überschrift erkannt, die Reihenfolge ist egal. Vorhandene Verträge werden ergänzt: gefunden
+// über die ID, sonst die Versicherungsnummer, ohne Nummer über Karte, Produkt oder Sparte und Versicherer. Angaben aus
+// der Tabelle haben Vorrang vor älteren.
 import { matchProduct, matches, products } from './catalog';
 import { currentAnnualPremium } from './deadlines';
 import { ISODate, addYears, iso, parseDateDE, parts } from './dates';
@@ -62,6 +63,12 @@ const LINE_WORDS: [RegExp, LineId][] = [
   [/tier/i, 'tier'], [/glas/i, 'glas'],
 ];
 
+/**
+ * Änderungszeit für Verträge, die mit ihrer ID aus der Datei angelegt werden: älter als jede Änderung in einer App.
+ * So behält beim Austausch das Gerät Vorrang, aus dem die Datei stammt; es kennt mehr Angaben als die Tabelle.
+ */
+const FROM_FILE = 1;
+
 /** Wandelt die Tabelle in Verträge (und je Vertrag höchstens ein Tabellen-Dokument für Bausteine und Ablauf) um. */
 export function importTable(data: InsuranceData, table: Table, today: ISODate, now = Date.now()): TableImportResult {
   const res: TableImportResult = { created: [], updated: [], unchanged: [], skipped: [], contracts: [], documents: [] };
@@ -76,10 +83,17 @@ export function importTable(data: InsuranceData, table: Table, today: ISODate, n
   const contracts = alive(data.contracts);
   const docsOf = (id: string) => alive(data.documents).filter((d) => d.contractId === id);
   const headerAt = new Map(table[hi].map((hd, i) => [hd.trim().toLowerCase(), i] as const));
+  const cell = (row: string[] | undefined, c: Col) => { const i = cols.get(c); return i === undefined ? '' : (row?.[i] ?? '').trim().replace(/^'/, ''); };
+  // Eine Zeile ist ein Vertrag: Was eine andere Zeile über ID oder Nummer nennt oder schon bekommen hat, ist vergeben
+  const rows = table.slice(hi + 1);
+  const ids = new Set(rows.map((row) => cell(row, 'id')));
+  const numbers = new Set(rows.map((row) => normalizeNumber(cell(row, 'number'))));
+  const taken = new Set<string>();
+  const isFree = (c: Contract) => !taken.has(c.id) && !ids.has(c.id) && (noNumber(c) || !numbers.has(normalizeNumber(c.number)));
   for (let r = hi + 1; r < table.length; r++) {
     const row = table[r] ?? [];
-    const get = (c: Col) => { const i = cols.get(c); return i === undefined ? '' : (row[i] ?? '').trim().replace(/^'/, ''); };
-    const clean = (c: Col) => { const v = get(c); return /^[-–—]?$|^(keine angabe|leer|unbekannt)$/i.test(v) ? '' : v; };
+    const get = (c: Col) => cell(row, c);
+    const clean = (c: Col) => { const v = get(c); return /^[-–—]?$|^(keine angabe|leer|unbekannt|ohne nummer)$/i.test(v) ? '' : v; };
     if (row.every((c) => !c?.trim())) continue;
     const label = get('product') || get('line') || `Zeile ${r + 1}`;
     if (/^(nein|n|no|false|falsch|0)$/i.test(get('take'))) { res.skipped.push({ row: r + 1, reason: `${label}: nicht übernehmen` }); continue; }
@@ -91,16 +105,21 @@ export function importTable(data: InsuranceData, table: Table, today: ISODate, n
     const product = line === 'karte'
       ? products().find((p) => p.manual && matches(p.match, { product: get('product'), insurer: get('insurer'), agency: get('agency'), text: rowText + ' kreditkarte' }))
       : matchProduct({ product: get('product'), insurer: get('insurer'), agency: get('agency'), text: rowText, line });
-    const number = clean('number');
-    const key = number ? normalizeNumber(number) : '';
+    const key = normalizeNumber(clean('number'));
+    const number = key ? clean('number') : '';
     const givenId = get('id');
-    const byId = givenId ? data.contracts.find((x) => x.id === givenId) : undefined;
+    // Eine kopierte Zeile trägt noch die ID des Originals – die gilt nur für die erste der beiden
+    const byId = givenId && !taken.has(givenId) ? data.contracts.find((x) => x.id === givenId) : undefined;
     if (byId?.deleted) { res.skipped.push({ row: r + 1, reason: `${label}: in der App gelöscht` }); continue; }
     // Zeile aus einem App-Export und unverändert → nichts tun (vermeidet Rundungs- und Formatunterschiede)
-    if (byId && sameAsExport(byId, docsOf(byId.id), row, headerAt, today, r + 1)) { res.unchanged.push(byId); res.contracts.push(byId); continue; }
+    if (byId && sameAsExport(byId, docsOf(byId.id), row, headerAt, today, r + 1)) { taken.add(byId.id); res.unchanged.push(byId); res.contracts.push(byId); continue; }
     let c = byId ?? (key ? contracts.find((x) => normalizeNumber(x.number) === key) : undefined);
-    if (!c && product && !number) c = contracts.find((x) => x.catalogId === product.id);
-    if (!c && !key && !product) c = contracts.find((x) => x.number === 'ohne Nummer' && x.product && x.product === get('product'));
+    if (!c && !key) {
+      const free = contracts.filter(isFree);
+      const name = clean('product');
+      c = (product && free.find((x) => x.catalogId === product.id)) ?? free.find((x) => noNumber(x)
+        && (name ? x.product === name : !x.product && !x.catalogId && x.line === line && (x.insurer ?? '') === clean('insurer')));
+    }
 
     const stand = dateCell(get('stand'), today);
     const facts = rowFacts(line, get);
@@ -119,9 +138,12 @@ export function importTable(data: InsuranceData, table: Table, today: ISODate, n
       catalogId: product?.id, variant, deductible, startDate: start,
     };
     const isNew = !c;
-    const base: Contract = c ?? { id: uid(), updatedAt: now, number: number || 'ohne Nummer', line: product?.line ?? line };
+    // Die ID aus der Datei behalten: So ist es auf jedem Gerät derselbe Vertrag, beim nächsten Übernehmen und beim Austausch
+    const keepId = isNew && !taken.has(givenId) && /^[\w-]{1,64}$/.test(givenId);
+    const base: Contract = c ?? { id: keepId ? givenId : uid(), updatedAt: now, number: number || 'ohne Nummer', line: product?.line ?? line };
+    taken.add(base.id);
     const merged: Contract = {
-      ...base, updatedAt: now,
+      ...base, updatedAt: keepId ? FROM_FILE : now,
       ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
       line: base.line === 'sonstige' || isNew ? product?.line ?? line : base.line,
       number: base.number === 'ohne Nummer' && number ? number : base.number,
@@ -132,7 +154,7 @@ export function importTable(data: InsuranceData, table: Table, today: ISODate, n
     };
 
     // Bausteine und Ablauf brauchen ein Dokument (daraus liest die App Bausteine und Kündigungsfristen).
-    // Je Vertrag gibt es höchstens ein Tabellen-Dokument; es wird ersetzt.
+    // Je Vertrag gibt es höchstens ein Tabellen-Dokument; es wird ersetzt und hat auf jedem Gerät dieselbe ID.
     const modules = clean('modules');
     const end = endDate(clean('end'), today);
     let docChanged = false;
@@ -140,7 +162,7 @@ export function importTable(data: InsuranceData, table: Table, today: ISODate, n
       const existing = isNew ? undefined : alive(data.documents).filter((d) => d.contractId === merged.id && d.kind === 'tabelle')
         .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
       const doc: InsDocument = {
-        id: existing?.id ?? uid(), updatedAt: now, contractId: merged.id, kind: 'tabelle', date: stand ?? today, reference: `Tabelle ${stand ?? today}`,
+        id: existing?.id ?? 'tabelle-' + merged.id, updatedAt: merged.updatedAt, contractId: merged.id, kind: 'tabelle', date: stand ?? today, reference: `Tabelle ${stand ?? today}`,
         periodFrom: end ? addYears(end, -1) : undefined, periodTo: end,
         positions: [get('product'), ...modules.split(/[,;\n]+/)].map((s) => s.trim()).filter(Boolean).map((name) => ({ name })),
         paymentsPerYear: payments || undefined,
@@ -156,6 +178,9 @@ export function importTable(data: InsuranceData, table: Table, today: ISODate, n
   }
   return res;
 }
+
+/** Ohne echte Versicherungsnummer gespeichert („ohne Nummer“, „--“)? */
+const noNumber = (c: Contract) => c.number === 'ohne Nummer' || !normalizeNumber(c.number);
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 

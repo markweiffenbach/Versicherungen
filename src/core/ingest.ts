@@ -69,9 +69,10 @@ export function variantId(variants: { id: string; name: string }[], found: strin
 /**
  * Verträge ohne hinterlegte Bedingungen nachträglich zuordnen – z. B. nachdem eine
  * Bedingungsdatei geladen wurde. Nutzt den gespeicherten Text der Dokumente; eigene Einstellungen (Tarif, Name) bleiben.
+ * Die Änderungszeit bleibt stehen, damit beim Austausch weiter gewinnt, was zuletzt bearbeitet wurde.
  * Gibt die Zahl der neu zugeordneten Verträge zurück.
  */
-export function relinkCatalog(data: InsuranceData, today: string, now = Date.now()): number {
+export function relinkCatalog(data: InsuranceData, today: string): number {
   let changed = 0;
   data.contracts = data.contracts.map((c) => {
     if (c.deleted || c.catalogId) return c;
@@ -83,7 +84,7 @@ export function relinkCatalog(data: InsuranceData, today: string, now = Date.now
       const product = matchProduct({ product: c.product ?? p.product, insurer: c.insurer ?? p.insurer, agency: c.agency ?? p.agency, text: d.text, line });
       if (!product) continue;
       changed++;
-      return { ...c, updatedAt: now, catalogId: product.id, line: product.line,
+      return { ...c, catalogId: product.id, line: product.line,
         variant: c.variant ?? (p.variant ? variantId(product.variants, p.variant) : undefined) };
     }
     return c;
