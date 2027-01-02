@@ -1,0 +1,294 @@
+// Einstieg: Sperre, Einrichtung, Reiter-Navigation.
+import { h, icon } from './dom';
+import { message, store } from './store';
+import { Page, isExternalUIOpen, setNavigator } from './ui';
+import { VaultError } from '../shared/vault';
+import { checkPage } from './views/check';
+import { contractsPage } from './views/contracts';
+import { dataPage, setOnWiped } from './views/data';
+import { documentsPage } from './views/documents';
+import { overviewPage } from './views/overview';
+import { requestPersistence } from '../shared/persist';
+import { device, setupProblem, unlockProblem } from '../shared/device';
+
+type Tab = 'overview' | 'contracts' | 'check' | 'documents' | 'data';
+const TABS: { id: Tab; label: string; icon: string; page: () => Page }[] = [
+  { id: 'overview', label: 'Übersicht', icon: 'shield', page: overviewPage },
+  { id: 'contracts', label: 'Verträge', icon: 'list', page: contractsPage },
+  { id: 'check', label: 'Versichert?', icon: 'help', page: () => checkPage() },
+  { id: 'documents', label: 'Dokumente', icon: 'doc', page: documentsPage },
+  { id: 'data', label: 'Daten', icon: 'lock', page: dataPage },
+];
+
+const root = document.getElementById('app')!;
+let screen: 'boot' | 'setup' | 'locked' | 'app' = 'boot';
+let tab: Tab = 'overview';
+const stacks: Record<Tab, Page[]> = { overview: [], contracts: [], check: [], documents: [], data: [] };
+let lockMessage: string | null = null;
+/** Passwortfelder bei der Einrichtung offen (bleiben es auch nach einer Meldung und dem Neuzeichnen). */
+let setupPasswordOpen = false;
+let busy = false;
+let dirty = false;
+const scrollPositions = new Map<string, number>();
+
+// ---------- Rendering ----------
+
+function currentPage(): Page {
+  const stack = stacks[tab];
+  if (!stack.length) stack.push(TABS.find((t) => t.id === tab)!.page());
+  return stack[stack.length - 1];
+}
+
+function render(force = false) {
+  if (screen === 'app' && !force) {
+    // Nicht neu zeichnen, während jemand tippt – sonst geht der Fokus verloren
+    const a = document.activeElement;
+    if (a && root.contains(a) && ((a instanceof HTMLInputElement && !['range', 'checkbox', 'date', 'file', 'search'].includes(a.type)) || a instanceof HTMLTextAreaElement)) {
+      dirty = true;
+      return;
+    }
+  }
+  dirty = false;
+  const main = root.querySelector('main');
+  if (main) scrollPositions.set(main.dataset.page ?? '', main.scrollTop);
+  if (screen === 'boot') root.replaceChildren(h('div', { class: 'center-screen', role: 'main' }, h('span', { class: 'spinner' })));
+  else if (screen === 'setup') root.replaceChildren(setupScreen());
+  else if (screen === 'locked') root.replaceChildren(lockScreen());
+  else if (!store.data) root.replaceChildren(h('div', { class: 'center-screen', role: 'main' }, h('span', { class: 'spinner' })));
+  else {
+    const page = currentPage();
+    root.replaceChildren(appShell(page));
+    const newMain = root.querySelector('main');
+    if (newMain) newMain.scrollTop = scrollPositions.get(pageKey(page)) ?? 0;
+  }
+}
+
+const pageKey = (p: Page) => `${tab}:${stacks[tab].length}:${p.id}`;
+document.addEventListener('focusout', () => { setTimeout(() => { if (dirty) render(); }, 0); });
+
+function appShell(page: Page): HTMLElement {
+  const stack = stacks[tab];
+  const canGoBack = stack.length > 1;
+  const large = page.large && !canGoBack;
+  const header = h('header', { class: `topbar ${large ? 'large' : ''}` },
+    h('div', { class: 'topbar-row' },
+      h('div', { class: 'tb-left' }, canGoBack ? h('button', { class: 'back-button', onclick: pop }, icon('back'), h('span', null, stack[stack.length - 2].title)) : null),
+      h('div', { class: 'tb-title' }, large ? '' : page.title),
+      h('div', { class: 'toolbar' }, ...(page.toolbar?.() ?? []))),
+    large ? h('h1', { class: 'title-large' }, page.title) : null);
+  const main = h('main', { 'data-page': pageKey(page) }, page.render());
+  const nav = h('nav', { class: 'tabbar' }, ...TABS.map((t) => h('button', {
+    class: t.id === tab ? 'active' : '',
+    onclick: () => {
+      if (t.id === tab) stacks[tab] = stacks[tab].slice(0, 1);
+      tab = t.id;
+      render(true);
+    },
+  }, icon(t.icon), h('span', null, t.label))));
+  return h('div', { class: 'shell' }, header, main, nav);
+}
+
+function push(page: Page) {
+  const main = root.querySelector('main');
+  if (main) scrollPositions.set(main.dataset.page ?? '', main.scrollTop);
+  stacks[tab].push(page);
+  scrollPositions.delete(`${tab}:${stacks[tab].length}:${page.id}`);
+  render(true);
+}
+function pop() {
+  if (stacks[tab].length > 1) stacks[tab].pop();
+  render(true);
+}
+
+setNavigator(push, pop, () => render(true), (t) => { tab = t as Tab; stacks[tab] = stacks[tab].slice(0, 1); render(true); });
+setOnWiped(() => { for (const t of Object.keys(stacks) as Tab[]) stacks[t] = []; tab = 'overview'; screen = 'setup'; render(true); });
+store.subscribe(() => { if (screen === 'app') render(); });
+
+// ---------- Einrichtung & Sperre ----------
+
+function setupScreen(): HTMLElement {
+  const passwordBox = h('div', { class: 'stack', hidden: !setupPasswordOpen });
+  const pw1 = h('input', { type: 'password', class: 'text', placeholder: 'Passwort (mind. 8 Zeichen)', autocomplete: 'new-password' }) as HTMLInputElement;
+  const pw2 = h('input', { type: 'password', class: 'text', placeholder: 'Passwort wiederholen', autocomplete: 'new-password' }) as HTMLInputElement;
+  // Eingabefehler direkt bei den Feldern melden, ohne neu zu zeichnen – sonst wäre das Eingetippte weg.
+  const pwError = h('p', { class: 'error center', role: 'alert', hidden: true });
+  const reject = (text: string, field: HTMLInputElement) => { pwError.textContent = text; pwError.hidden = false; field.focus(); };
+  passwordBox.append(pw1, pw2, pwError, h('button', { class: 'primary', onclick: async () => {
+    if (pw1.value.length < 8) { reject('Das Passwort muss mindestens 8 Zeichen haben.', pw1); return; }
+    if (pw1.value !== pw2.value) { reject('Die Passwörter stimmen nicht überein.', pw2); return; }
+    pwError.hidden = true;
+    await withBusy(async () => { await store.vault.setUpWithPassword(pw1.value); await enterApp(); });
+  } }, 'Mit Passwort schützen'));
+  return h('div', { class: 'lock-screen', role: 'main' },
+    h('div', { class: 'lock-hero' }, icon('shield', 'icon hero')),
+    h('h1', null, 'Versicherungen'),
+    h('p', { class: 'sub center' }, `Verträge, Beiträge, Fristen und versicherte Leistungen – einmal einrichten: Dokumente und Daten werden auf ${device.diesem} verschlüsselt gespeichert und nur mit ${device.bio} (oder einem Passwort) geöffnet.`),
+    securityList(),
+    lockMessage ? h('p', { class: 'error center' }, lockMessage) : null,
+    h('div', { class: 'grow' }),
+    h('button', { class: 'primary', disabled: busy, onclick: () => withBusy(async () => {
+      try { await store.vault.setUpWithPasskey(); }
+      catch (e) {
+        const problem = setupProblem(e);
+        if (!problem) throw e;
+        lockMessage = problem;
+        setupPasswordOpen = true; // gleich das Passwort als Ausweg anbieten
+        return;
+      }
+      await enterApp();
+    }) }, icon(device.icon), ` Mit ${device.bio} schützen`),
+    setupPasswordOpen ? null : h('button', { class: 'text-button', onclick: (e: Event) => {
+      setupPasswordOpen = true;
+      passwordBox.hidden = false;
+      (e.currentTarget as HTMLElement).remove();
+      pw1.focus();
+    } }, 'Stattdessen ein Passwort verwenden'),
+    passwordBox);
+}
+
+function securityList(): HTMLElement {
+  return h('div', { class: 'card stack small' },
+    h('div', { class: 'row plain' }, icon('phone', 'icon accent'), `Daten bleiben nur auf ${device.diesem}`),
+    h('div', { class: 'row plain' }, icon('lock', 'icon accent'), `Verschlüsselt mit AES-256, Schlüssel nur per ${device.bio} bzw. Passwort`),
+    h('div', { class: 'row plain' }, icon('wifioff', 'icon accent'), `PDFs werden nur auf ${device.diesem} gelesen – kein Upload, kein Server`),
+    h('div', { class: 'row plain' }, icon('sync', 'icon accent'), 'Austausch mit dem anderen iPhone nur verschlüsselt per AirDrop'));
+}
+
+function lockScreen(): HTMLElement {
+  const pw = h('input', { type: 'password', class: 'text', placeholder: 'Passwort', autocomplete: 'current-password',
+    onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') unlockPassword(); } }) as HTMLInputElement;
+  const unlockPassword = () => withBusy(async () => { await store.vault.unlockWithPassword(pw.value); await enterApp(); });
+  const view = h('div', { class: 'lock-screen', role: 'main' },
+    h('div', { class: 'lock-hero' }, icon('shield', 'icon hero')),
+    h('h1', null, 'Versicherungen'),
+    h('p', { class: 'sub center' }, `Eure Verträge und Dokumente liegen verschlüsselt nur auf ${device.diesem}.`),
+    lockMessage ? h('p', { class: 'error center' }, lockMessage) : null,
+    h('div', { class: 'grow' }));
+  void store.vault.methods().then((m) => {
+    if (m.passkey) view.append(h('button', { class: 'primary', disabled: busy, onclick: unlockPasskey }, icon(device.icon), ` Mit ${device.bio} entsperren`));
+    if (m.password) view.append(pw, h('button', { class: m.passkey ? 'secondary' : 'primary', disabled: busy, onclick: unlockPassword }, 'Mit Passwort entsperren'));
+  });
+  return view;
+}
+
+const unlockPasskey = () => withBusy(async () => { await store.vault.unlockWithPasskey(); await enterApp(); });
+
+async function withBusy(fn: () => Promise<void>) {
+  if (busy) return;
+  busy = true;
+  lockMessage = null;
+  try {
+    await fn();
+  } catch (e) {
+    if (e instanceof VaultError) {
+      lockMessage = unlockProblem(e, (await store.vault.methods()).password);
+    } else lockMessage = message(e);
+  } finally {
+    busy = false;
+  }
+  render(true);
+}
+
+async function enterApp() {
+  screen = 'app';
+  lockMessage = null;
+  void requestPersistence();
+  await store.load();
+  render(true);
+}
+
+function lock() {
+  if (screen !== 'app') return;
+  store.vault.lock();
+  store.unload();
+  for (const t of Object.keys(stacks) as Tab[]) stacks[t] = [];
+  document.querySelectorAll('.modal-backdrop, .toast').forEach((e) => e.remove());
+  screen = 'locked';
+  render(true);
+}
+
+// Beim Verlassen der App sofort sperren; Sichtschutz für den App-Umschalter.
+// Ausnahme: Dateiauswahl und Teilen-Menü (AirDrop) gelten nicht als Verlassen.
+// Der Sichtschutz wird bei jedem Zeichen von Sichtbarkeit wieder entfernt – iOS meldet beim Öffnen eines Links
+// aus einer anderen App nicht immer zuverlässig „sichtbar“, sonst bliebe die Seite leer.
+const unshield = () => { if (document.visibilityState !== 'hidden') document.body.classList.remove('shielded'); };
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    document.body.classList.add('shielded');
+    if (!isExternalUIOpen()) lock();
+  } else unshield();
+});
+window.addEventListener('pagehide', () => { document.body.classList.add('shielded'); lock(); });
+window.addEventListener('pageshow', unshield);
+window.addEventListener('focus', unshield);
+document.addEventListener('pointerdown', unshield, true);
+setInterval(unshield, 1000);
+
+// ---------- Start ----------
+
+function withTimeout<T>(p: Promise<T>, ms: number, text: string): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error(text)), ms))]);
+}
+
+function startError(e: unknown) {
+  (window as unknown as { __appStarted?: boolean }).__appStarted = true;
+  root.replaceChildren(h('div', { class: 'lock-screen', role: 'main' },
+    h('div', { class: 'lock-hero' }, icon('alert', 'icon hero')),
+    h('h1', null, 'Start fehlgeschlagen'),
+    h('p', { class: 'sub center' }, message(e)),
+    h('p', { class: 'caption center' }, navigator.userAgent),
+    h('div', { class: 'grow' }),
+    h('button', { class: 'primary', onclick: () => location.reload() }, 'Neu laden'),
+    h('button', { class: 'secondary', onclick: resetProgramFiles }, 'Programmdateien neu laden'),
+    h('p', { class: 'caption center' }, '„Programmdateien neu laden“ löscht nur den Offline-Zwischenspeicher der App, nicht eure Versicherungsdaten.')));
+}
+
+async function resetProgramFiles() {
+  try {
+    for (const r of await navigator.serviceWorker?.getRegistrations?.() ?? []) if (new URL(r.scope).pathname === new URL('./', location.href).pathname) await r.unregister();
+    for (const k of await caches.keys()) if (k.startsWith('versicherungen-')) await caches.delete(k);
+  } finally { location.reload(); }
+}
+
+// ---------- Neue Version ----------
+
+/**
+ * Offline-Zwischenspeicher einrichten und neue Versionen sofort holen: Die App prüft beim Start und jedes Mal, wenn sie
+ * wieder in den Vordergrund kommt, ob es eine neue Version gibt. Ist sie geladen, wird die Seite neu geladen – im
+ * gesperrten Zustand sofort, im entsperrten Zustand erst nach einem Tipp auf „Neu laden“ (damit nichts verloren geht).
+ */
+function watchForUpdates() {
+  const sw = navigator.serviceWorker;
+  // Beim allerersten Start übernimmt der Service Worker die Seite – das ist keine neue Version
+  let firstInstall = !sw.controller;
+  let reloading = false;
+  sw.register('./sw.js', { scope: './', updateViaCache: 'none' }).then((reg) => {
+    const check = () => { if (document.visibilityState === 'visible') reg.update().catch(() => { /* offline */ }); };
+    document.addEventListener('visibilitychange', check);
+  }).catch(() => { /* ohne Offline-Cache weiter */ });
+  sw.addEventListener('controllerchange', () => {
+    if (firstInstall) { firstInstall = false; return; }
+    if (reloading) return;
+    if (screen !== 'app') { reloading = true; location.reload(); return; }
+    if (document.querySelector('.update-toast')) return;
+    document.body.append(h('div', { class: 'toast update-toast', role: 'status' }, 'Neue Version verfügbar',
+      h('button', { onclick: () => { reloading = true; location.reload(); } }, 'Neu laden')));
+  });
+}
+
+async function boot() {
+  unshield();
+  render();
+  // Offline-Zwischenspeicher im Hintergrund einrichten – der Start wartet nicht darauf
+  if ('serviceWorker' in navigator) watchForUpdates();
+  try {
+    const setUp = await withTimeout(store.vault.isSetUp(), 8000, 'Der Gerätespeicher (IndexedDB) antwortet nicht. Bitte die App schließen und neu öffnen; im privaten Surfen ist die App nicht nutzbar.');
+    screen = setUp ? 'locked' : 'setup';
+    (window as unknown as { __appStarted?: boolean }).__appStarted = true;
+    render(true);
+  } catch (e) {
+    startError(e);
+  }
+}
+
+void boot();
